@@ -82,53 +82,7 @@ document.addEventListener("DOMContentLoaded", () => {
   // Cancel settings
   document.getElementById("cancel-settings-btn")?.addEventListener("click", closeSettingsModal);
 
-  // submit password for authentication
-  document.getElementById("auth-submit-button").addEventListener("click", async () => {
-      const password = document.getElementById("auth-password").value;
-      const statusEl = document.getElementById("auth-status");
-      statusEl.textContent = "";
-      statusEl.className = "auth-status";
-
-      try {
-          const res = await fetch("/auth/login", {
-              method: "POST",
-              headers: {
-                  "Content-Type": "application/json"
-              },
-              body: JSON.stringify({ password })
-          });
-
-          if (res.ok) {
-              statusEl.textContent = "Login successful";
-              statusEl.classList.add("success");
-              location.reload();
-          } else {
-              statusEl.textContent = "Invalid password";
-              statusEl.classList.add("error");
-          }
-      } catch (err) {
-          statusEl.textContent = "Error during login";
-          statusEl.classList.add("error");
-      }
-  });
-
-  // logout button
-  document.getElementById('logout-button').addEventListener('click', () => {
-    fetch('/auth/logout', {
-      method: 'POST',
-      credentials: 'include' // Important to send the cookie
-    })
-    .then(res => {
-      const statusEl = document.getElementById("auth-status");
-      if (res.ok) {
-        statusEl.textContent = "Logged out successfully";
-        location.reload(); // or redirect to login if you add one
-      } else {
-        statusEl.textContent = "Failed to log out";
-        statusEl.classList.add("error");
-      }
-    });
-  });
+  initAccountSection();
 
   // toggle line prefixes with buttons
   document.getElementById("toggle-done-btn").addEventListener("click", () => {
@@ -360,6 +314,97 @@ function openSettingsModal() {
       console.error("Failed to load version:", err);
       document.getElementById("app-version").textContent = "Error";
     });
+}
+
+// --- account (auth mode "users") ---
+
+function initAccountSection() {
+  document.getElementById("logout-button").addEventListener("click", () => logout("/auth/logout"));
+  document.getElementById("logout-all-button").addEventListener("click", () => {
+    if (confirm("Log out on all devices, including this one?")) {
+      logout("/auth/logout-all");
+    }
+  });
+
+  document.getElementById("change-password-form").addEventListener("submit", async event => {
+    event.preventDefault();
+    const values = Object.fromEntries(new FormData(event.target));
+    if (values.newPassword !== values.newPasswordRepeat) {
+      showAccountStatus("The new passwords don't match.", "error");
+      return;
+    }
+    const res = await postAccountRequest("/auth/change-password", {
+      currentPassword: values.currentPassword,
+      newPassword: values.newPassword
+    });
+    if (res.ok) {
+      alert("Your password was changed. Please log in again.");
+      location.href = "/login.html";
+    } else {
+      showAccountStatus(await errorMessageOf(res), "error");
+    }
+  });
+
+  document.getElementById("delete-account-form").addEventListener("submit", async event => {
+    event.preventDefault();
+    if (!confirm("Really delete your account and all your todo files? This can't be undone.")) {
+      return;
+    }
+    const values = Object.fromEntries(new FormData(event.target));
+    const res = await postAccountRequest("/auth/delete-account", { password: values.password });
+    if (res.ok) {
+      location.href = "/login.html";
+    } else {
+      showAccountStatus(await errorMessageOf(res), "error");
+    }
+  });
+
+  document.getElementById("session-expired-login-btn").addEventListener("click", () => {
+    window.open("/login.html?then=close", "_blank");
+  });
+  document.getElementById("session-expired-close-btn").addEventListener("click", () => {
+    document.getElementById("session-expired-modal-overlay").classList.add("hidden");
+  });
+}
+
+// Shows who is logged in (called once the auth status is known)
+function showAccount(user) {
+  document.getElementById("account-section").classList.remove("hidden");
+  document.getElementById("account-name").textContent = user.displayName;
+  document.getElementById("account-email").textContent = user.email;
+  document.querySelector('#change-password-form input[name="email"]').value = user.email;
+}
+
+async function logout(path) {
+  // save what was typed last before the session ends
+  debouncedSave.flush();
+  await pendingSaves;
+  await fetch(path, { method: "POST" });
+  location.href = "/login.html";
+}
+
+function postAccountRequest(path, body) {
+  showAccountStatus("", "");
+  return fetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body)
+  });
+}
+
+async function errorMessageOf(res) {
+  if (res.status === 429) return "Too many attempts - please wait a few minutes.";
+  try {
+    return (await res.json()).errorMessage || "Something went wrong.";
+  } catch {
+    return "Something went wrong.";
+  }
+}
+
+function showAccountStatus(text, type) {
+  const statusEl = document.getElementById("account-status");
+  statusEl.textContent = text;
+  statusEl.className = `auth-status ${type}`;
 }
 
 function closeSettingsModal() {

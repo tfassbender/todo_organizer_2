@@ -132,6 +132,18 @@
     </div>
 </div>
 
+<div id="session-expired-modal-overlay" class="modal-overlay hidden">
+    <div class="modal">
+        <h2>Session Expired</h2>
+        <p>You were logged out, so your latest changes are not saved yet.</p>
+        <p>Log in again in a new tab and keep this one open - your changes are saved with the next edit.</p>
+        <div class="modal-buttons">
+            <button id="session-expired-login-btn">Log in (new tab)</button>
+            <button id="session-expired-close-btn">Close</button>
+        </div>
+    </div>
+</div>
+
 <div id="settings-modal-overlay" class="modal-overlay hidden">
     <div class="modal">
         <div class="version-info">
@@ -148,20 +160,42 @@
             </label>
         </div>
 
-        <div class="modal-setting">
-            <div class="auth-wrapper">
-                <label for="auth-password">Authenticate:</label>
-                <input type="password" id="auth-password" placeholder="Enter password"/>
+        <div id="account-section" class="modal-setting hidden">
+            <div class="account-info">
+                Logged in as <strong id="account-name"></strong>
+                <span id="account-email" class="account-email"></span>
             </div>
             <div class="auth-buttons">
-                <button id="auth-submit-button">
-                    <i class="fas fa-sign-in-alt"></i> Login
-                </button>
                 <button id="logout-button">
-                    <i class="fas fa-sign-out-alt"></i> Logout
+                    <i class="fas fa-sign-out-alt"></i> Log out
                 </button>
-                <span id="auth-status" class="auth-status"></span>
+                <button id="logout-all-button">
+                    <i class="fas fa-power-off"></i> Log out all devices
+                </button>
             </div>
+
+            <details class="account-details">
+                <summary>Change password</summary>
+                <form id="change-password-form" class="account-form">
+                    <input type="email" name="email" autocomplete="username" class="hidden" aria-hidden="true"/>
+                    <input type="password" name="currentPassword" placeholder="Current password" autocomplete="current-password" required/>
+                    <input type="password" name="newPassword" placeholder="New password (min. 8 characters)" autocomplete="new-password" minlength="8" required/>
+                    <input type="password" name="newPasswordRepeat" placeholder="Repeat new password" autocomplete="new-password" minlength="8" required/>
+                    <button type="submit">Change password</button>
+                    <span class="hint">You are logged out on all devices afterwards.</span>
+                </form>
+            </details>
+
+            <details class="account-details">
+                <summary>Delete account</summary>
+                <form id="delete-account-form" class="account-form">
+                    <span class="hint warning">Deletes your account and all your todo files. This can't be undone.</span>
+                    <input type="password" name="password" placeholder="Password" autocomplete="current-password" required/>
+                    <button type="submit" class="danger">Delete my account</button>
+                </form>
+            </details>
+
+            <span id="account-status" class="auth-status"></span>
         </div>
 
         <div class="modal-buttons">

@@ -178,6 +178,7 @@ addHighlighting();
 editor.on('change', (cm, change) => {
   // Content set via setValue() was just loaded from the backend, so there is nothing to save
   if (change.origin !== 'setValue') {
+    hasUnsavedChanges = true;
     debouncedSave();
   }
   addHighlighting();

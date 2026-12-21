@@ -1,6 +1,6 @@
 # Plan: User Management, Sharing and Android App
 
-Status: phases 1 and 2 implemented (2026-12-21); next is phase 3 (web auth).
+Status: phases 1 to 3 implemented (2026-12-21); next is phase 4 (sharing).
 Related: [bugs-and-enhancements.md](bugs-and-enhancements.md), mockups in [mockups/](mockups/).
 
 ## Goals
@@ -180,7 +180,9 @@ the design is simpler, and a single server gains nothing from statelessness.
    cookie, `/auth/token` returns a Bearer token for the app; the settings keep the
    `openedFiles` format until visibility arrives in phase 4)*
 3. **Web auth:** login, register and reset pages, plus deployment docs
-   (reverse proxy with HTTPS, SMTP config).
+   (reverse proxy with HTTPS, SMTP config). *(done: account section in the
+   settings modal, expired sessions keep unsaved edits, deployment with
+   cloudflared in [deployment.md](deployment.md))*
 4. **Sharing:** workspaces, members, roles, visibility, copy/move, conflict handling in the UI.
 5. **API cleanup:** `/api/v1` and OpenAPI.
 6. **Android MVP:** login, file list, editor view, hybrid view, view setting.

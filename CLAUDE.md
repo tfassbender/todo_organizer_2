@@ -97,6 +97,15 @@ Four plain scripts sharing globals, loaded in order and with no module system:
   wiring happens in one `DOMContentLoaded` handler.
 - `search.js` — client-side search over the cached content of opened files.
 
+At startup `file_handling.js` asks `/auth/status`; in mode `users` without a session
+it redirects to `login.html`, otherwise it shows the account section in the settings
+modal (`showAccount()` in `functions.js`) and loads the files.
+
+Auth pages (mode `users`): `login.html`, `register.html`, `verify.html` and
+`reset-password.html` share `auth.css` and `auth.js` (the page is chosen by
+`<body data-page>`). The mails link to `verify.html?token=` and
+`reset-password.html?token=`.
+
 CodeMirror, Font Awesome and SortableJS come from CDNs in `index.html`.
 
 ## Todo file format
@@ -150,6 +159,14 @@ Styling for these lives in `editor_highlighting.css`; everything else is in
   collapse/expand buttons. `@media (hover: none)` keeps the file close button
   visible on touch screens. The prefix-toggle toolbar is on by default for touch
   devices (`showTouchButtons` in `localStorage`).
+- Expired session: `parseJsonResponse()` calls `handleUnauthorized()` on 401. Without
+  unsaved changes it redirects to the login page; with unsaved changes
+  (`hasUnsavedChanges`) it shows a modal to log in in a new tab
+  (`login.html?then=close`), so the edits stay in the editor and are saved with
+  the next change. `reloadCurrentFile()` retries the save instead of reloading
+  while `hasUnsavedChanges` is set.
+- Static files are served with `max-age=0` (revalidated on every load), because
+  the frontend has no versioned file names - keep it that way.
 - Leaving the tab flushes the pending save; returning reloads the current file
   (`visibilitychange` / `pageshow` in `file_handling.js`), because the file may
   have been edited on another device.
@@ -158,6 +175,8 @@ Styling for these lives in `editor_highlighting.css`; everything else is in
 
 `doc/` holds working notes that are not code:
 
+- `doc/deployment.md` — production config for mode `users` behind cloudflared
+  (bind to 127.0.0.1, trusted proxy headers, SMTP), first start, data layout.
 - `doc/bugs-and-enhancements.md` — known bugs, risks and enhancement ideas
   from the code analysis. Check items off or remove them when fixed.
 - `doc/user-management-and-android-plan.md` — the agreed concept for auth modes,

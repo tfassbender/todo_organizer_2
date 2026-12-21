@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1"/>
+    <title>Confirm your email address - TODO</title>
+    <link rel="icon" type="image/png" href="icons/icon_todo_small.png"/>
+    <link rel="stylesheet" href="auth.css"/>
+</head>
+<body data-page="verify">
+<main class="auth-card">
+    <h1><img src="icons/icon_todo.png" alt=""/>TODO</h1>
+    <h2>Confirm your email address</h2>
+    <p id="message" class="auth-message hidden" role="status"></p>
+    <form id="resend-form" class="hidden">
+        <label>Email
+            <input type="email" name="email" autocomplete="email" required/>
+        </label>
+        <button type="submit">Send a new link</button>
+    </form>
+    <div class="auth-links">
+        <a href="login.html">Go to login</a>
+    </div>
+</main>
+<script src="auth.js"></script>
+</body>
+</html>

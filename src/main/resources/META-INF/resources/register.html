@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1"/>
+    <title>Create an account - TODO</title>
+    <link rel="icon" type="image/png" href="icons/icon_todo_small.png"/>
+    <link rel="stylesheet" href="auth.css"/>
+</head>
+<body data-page="register">
+<main class="auth-card">
+    <h1><img src="icons/icon_todo.png" alt=""/>TODO</h1>
+    <h2>Create an account</h2>
+    <p id="message" class="auth-message hidden" role="status"></p>
+    <form id="register-form">
+        <label>Email
+            <input type="email" name="email" autocomplete="email" required autofocus/>
+        </label>
+        <label>Name
+            <input type="text" name="displayName" autocomplete="name" maxlength="100" required/>
+            <span class="hint">Shown to people you share workspaces with</span>
+        </label>
+        <label>Password
+            <input type="password" name="password" autocomplete="new-password" minlength="8" required/>
+            <span class="hint">At least 8 characters</span>
+        </label>
+        <label>Repeat password
+            <input type="password" name="passwordRepeat" autocomplete="new-password" minlength="8" required/>
+        </label>
+        <button type="submit">Create account</button>
+    </form>
+    <div class="auth-links">
+        <a href="login.html">Back to login</a>
+    </div>
+</main>
+<script src="auth.js"></script>
+</body>
+</html>

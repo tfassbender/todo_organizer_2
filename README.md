@@ -15,6 +15,7 @@ A lightweight, web-based TODO manager with a clean UI, built using Quarkus for t
 - Clean and responsive interface with CodeMirror editor  
 - Works on phones and tablets — the file list becomes a slide-in drawer  
 - Backend built with Quarkus (Java) and REST API  
+- Optional accounts (email + password) with personal workspaces, for running it on a server - see [doc/deployment.md](doc/deployment.md)  
 - Simple deployment — single JAR file  
 
 ---

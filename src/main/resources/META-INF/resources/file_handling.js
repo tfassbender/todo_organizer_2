@@ -5,6 +5,10 @@ var openedFiles = [];
 // Loading a file also waits for it, so it never reads a state older than the last save.
 let pendingSaves = Promise.resolve();
 
+// True while the editor holds changes the server doesn't have yet (pending or failed save).
+// Then a reload must not replace the editor content, and an expired session must not redirect.
+let hasUnsavedChanges = false;
+
 function loadFileList() {
   fetch('/todos/opened')
     .then(parseJsonResponse)
@@ -53,6 +57,7 @@ function selectFile(file) {
 
       // Update editor content and file title
       editor.setValue(dto.content);
+      hasUnsavedChanges = false;
       addHighlighting();
 
       const titleEl = document.querySelector('.file-title');
@@ -90,6 +95,7 @@ function closeFile(filename, element) {
     if (currentFile && currentFile.filename === filename) {
       currentFile = null;
       editor.setValue("");
+      hasUnsavedChanges = false;
     }
   })
   .catch(err => {
@@ -124,10 +130,16 @@ function saveFile(file, content, overwrite = false) {
     updateCachedContent(dto.filename, content);
     file.content = content;
     file.version = dto.version;
+    if (currentFile === file && editor.getValue() === content) {
+      hasUnsavedChanges = false;
+    }
   })
   .catch(err => {
     if (err.response && err.response.status === 409) {
       return resolveConflict(file, content);
+    }
+    if (err.response && err.response.status === 401) {
+      return; // handled in parseJsonResponse
     }
     console.log("Error saving file:", err);
     showErrorModal("Failed to save changes: " + err.message);
@@ -151,6 +163,7 @@ function resolveConflict(file, content) {
         if (currentFile === file) {
           debouncedSave.cancel();
           replaceEditorContentKeepingPosition(dto.content);
+          hasUnsavedChanges = false;
         }
       })
       .catch(err => {
@@ -178,6 +191,13 @@ function updateCachedContent(filename, content) {
 // Fetches the current file again, because it might have been edited on another device in the meantime
 function reloadCurrentFile() {
   if (!currentFile) return;
+
+  // A save failed (e.g. the session expired) - retry it instead of overwriting the editor.
+  // If the file was changed elsewhere meanwhile, the save runs into the conflict dialog.
+  if (hasUnsavedChanges) {
+    debouncedSave();
+    return;
+  }
 
   const file = currentFile;
   const generation = editor.changeGeneration();
@@ -254,6 +274,9 @@ function sendNewOrderToBackend(order) {
 }
 
 async function parseJsonResponse(res) {
+  if (res.status === 401) {
+    handleUnauthorized();
+  }
   if (!res.ok) {
     const errorText = await res.text();
     let errorMessage;
@@ -275,6 +298,16 @@ async function parseJsonResponse(res) {
 }
 
 
+// The session is gone (logged out elsewhere or expired). Without unsaved changes go to the login page.
+// With unsaved changes stay here, so they aren't lost, and let the user log in in a new tab.
+function handleUnauthorized() {
+  if (hasUnsavedChanges) {
+    document.getElementById("session-expired-modal-overlay").classList.remove("hidden");
+  } else {
+    location.href = "/login.html?expired=1";
+  }
+}
+
 // Only fires when the tab is shown or hidden (switching tabs/apps, unlocking the phone), not on clicks
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') {
@@ -292,4 +325,20 @@ window.addEventListener('pageshow', event => {
   }
 });
 
-loadFileList();
+// In auth mode "users" a login is needed first. Afterwards the editor starts as before.
+fetch('/auth/status')
+  .then(res => res.json())
+  .then(status => {
+    if (status.authMode === 'users') {
+      if (!status.user) {
+        location.replace('/login.html');
+        return;
+      }
+      showAccount(status.user);
+    }
+    loadFileList();
+  })
+  .catch(err => {
+    console.error("Failed to load the auth status:", err);
+    showErrorModal("The server can't be reached: " + err.message);
+  });
