@@ -1,5 +1,12 @@
 package net.tfassbender.todo.rest;
 
+import org.eclipse.microprofile.openapi.annotations.Operation;
+import org.eclipse.microprofile.openapi.annotations.media.Content;
+import org.eclipse.microprofile.openapi.annotations.media.Schema;
+import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
+import org.eclipse.microprofile.openapi.annotations.security.SecurityRequirement;
+import org.eclipse.microprofile.openapi.annotations.security.SecurityRequirements;
+import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 import io.vertx.core.http.HttpServerRequest;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.Consumes;
@@ -32,6 +39,7 @@ import java.util.Map;
  * The web app logs in with /auth/login and gets an HttpOnly cookie. Other clients (the Android app) use /auth/token
  * and send the token as "Authorization: Bearer &lt;token&gt;".
  */
+@Tag(name = "Auth")
 @Path("/auth")
 @Produces(MediaType.APPLICATION_JSON)
 @Consumes(MediaType.APPLICATION_JSON)
@@ -74,6 +82,7 @@ public class AuthenticationResource {
    */
   @GET
   @Path("/status")
+  @Operation(summary = "Auth mode and the logged-in user (public)", description = "authMode is none or users; in mode users also registrationOpen and user (null if not logged in).")
   public Map<String, Object> status() {
     Map<String, Object> status = new HashMap<>();
     status.put("authMode", authMode.name().toLowerCase());
@@ -87,6 +96,10 @@ public class AuthenticationResource {
 
   @POST
   @Path("/register")
+  @Operation(summary = "Register an account", description = "Sends a confirmation mail. Answers the same whether or not the email already has an account.")
+  @APIResponse(responseCode = "202", description = "Accepted")
+  @APIResponse(responseCode = "403", description = "Registration is disabled")
+  @APIResponse(responseCode = "429", description = "Too many attempts")
   public Response register(AuthRequests.Register request) {
     requireUsersMode();
     limit("register-ip:" + clientIp(), 5, RATE_WINDOW_LONG);
@@ -100,6 +113,8 @@ public class AuthenticationResource {
 
   @POST
   @Path("/verify")
+  @Operation(summary = "Confirm the email address with the token from the mail")
+  @APIResponse(responseCode = "400", description = "Invalid or expired token")
   public Response verify(AuthRequests.Token request) {
     requireUsersMode();
     limit("token-ip:" + clientIp(), 20, RATE_WINDOW_LONG);
@@ -110,6 +125,8 @@ public class AuthenticationResource {
 
   @POST
   @Path("/resend-verification")
+  @Operation(summary = "Send the confirmation mail again")
+  @APIResponse(responseCode = "202", description = "Accepted (also for unknown emails)")
   public Response resendVerification(AuthRequests.Email request) {
     requireUsersMode();
     String email = request == null ? null : UserStore.normalizeEmail(request.email);
@@ -125,6 +142,11 @@ public class AuthenticationResource {
    */
   @POST
   @Path("/login")
+  @Operation(summary = "Log in (web)", description = "Sets the HttpOnly session cookie; the body is the user.")
+  @APIResponse(responseCode = "200", description = "Logged in", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = UserDto.class)))
+  @APIResponse(responseCode = "401", description = "Wrong email or password")
+  @APIResponse(responseCode = "403", description = "Email not confirmed yet")
+  @APIResponse(responseCode = "429", description = "Too many failed attempts")
   public Response login(AuthRequests.Login request) {
     String token = doLogin(request);
     return Response.ok(currentUser(token)).header("Set-Cookie", sessionCookie(token, COOKIE_MAX_AGE_SECONDS)).build();
@@ -135,6 +157,10 @@ public class AuthenticationResource {
    */
   @POST
   @Path("/token")
+  @Operation(summary = "Log in (apps)", description = "Returns {token, user}. Send the token as Authorization: Bearer.")
+  @APIResponse(responseCode = "401", description = "Wrong email or password")
+  @APIResponse(responseCode = "403", description = "Email not confirmed yet")
+  @APIResponse(responseCode = "429", description = "Too many failed attempts")
   public Response token(AuthRequests.Login request) {
     String token = doLogin(request);
     return Response.ok(Map.of("token", token, "user", currentUser(token))).build();
@@ -143,6 +169,8 @@ public class AuthenticationResource {
   @POST
   @Path("/logout")
   @Consumes(MediaType.WILDCARD) // no request body
+  @Operation(summary = "End this session")
+  @SecurityRequirements({@SecurityRequirement(name = TodoApiDefinition.BEARER), @SecurityRequirement(name = TodoApiDefinition.COOKIE)})
   public Response logout() {
     requireUsersMode();
     sessionService.deleteSession(userContext.getSessionToken());
@@ -155,6 +183,8 @@ public class AuthenticationResource {
   @POST
   @Path("/logout-all")
   @Consumes(MediaType.WILDCARD) // no request body
+  @Operation(summary = "End all sessions of the user, including this one")
+  @SecurityRequirements({@SecurityRequirement(name = TodoApiDefinition.BEARER), @SecurityRequirement(name = TodoApiDefinition.COOKIE)})
   public Response logoutAll() {
     requireUsersMode();
     sessionService.deleteAllSessionsOf(userContext.getUserId());
@@ -163,6 +193,8 @@ public class AuthenticationResource {
 
   @POST
   @Path("/forgot-password")
+  @Operation(summary = "Send a password reset link (valid for one hour)")
+  @APIResponse(responseCode = "202", description = "Accepted (also for unknown emails)")
   public Response forgotPassword(AuthRequests.Email request) {
     requireUsersMode();
     String email = request == null ? null : UserStore.normalizeEmail(request.email);
@@ -175,6 +207,8 @@ public class AuthenticationResource {
 
   @POST
   @Path("/reset-password")
+  @Operation(summary = "Set a new password with the token from the mail", description = "Ends all sessions.")
+  @APIResponse(responseCode = "400", description = "Invalid or expired token, or password too short")
   public Response resetPassword(AuthRequests.ResetPassword request) {
     requireUsersMode();
     limit("token-ip:" + clientIp(), 20, RATE_WINDOW_LONG);
@@ -189,6 +223,9 @@ public class AuthenticationResource {
    */
   @POST
   @Path("/change-password")
+  @Operation(summary = "Change the password", description = "Ends all sessions, including this one.")
+  @SecurityRequirements({@SecurityRequirement(name = TodoApiDefinition.BEARER), @SecurityRequirement(name = TodoApiDefinition.COOKIE)})
+  @APIResponse(responseCode = "403", description = "The current password is wrong")
   public Response changePassword(AuthRequests.ChangePassword request) {
     requireUsersMode();
     limit("password-user:" + userContext.getUserId(), 10, RATE_WINDOW_SHORT);
@@ -205,6 +242,10 @@ public class AuthenticationResource {
    */
   @POST
   @Path("/delete-account")
+  @Operation(summary = "Delete the account", description = "Deletes the personal workspace and the shared workspaces the user is the only owner of.")
+  @SecurityRequirements({@SecurityRequirement(name = TodoApiDefinition.BEARER), @SecurityRequirement(name = TodoApiDefinition.COOKIE)})
+  @APIResponse(responseCode = "403", description = "The password is wrong")
+  @APIResponse(responseCode = "409", description = "The admin can't be deleted while other accounts exist")
   public Response deleteAccount(AuthRequests.Password request) {
     requireUsersMode();
     limit("password-user:" + userContext.getUserId(), 10, RATE_WINDOW_SHORT);

@@ -60,7 +60,13 @@ The REST API is under `/api/v1` (plus `/auth`):
   update (`PUT`, body `text/plain`, `If-Match`), delete, `/{file}/copy`,
   `/{file}/move` (rename = move within the workspace).
 - `rest/SettingsResource` — `/api/v1/settings`: hidden files/workspaces and the
-  sidebar order of the current user. `rest/VersionResource` — `/api/v1/version`.
+  sidebar order of the current user. `rest/VersionResource` — `/api/v1/version`,
+  `rest/LineTypesResource` — `/api/v1/line-types` (both public).
+- OpenAPI: `rest/TodoApiDefinition` (info, tags, security schemes) plus
+  `@Operation`/`@APIResponse` on every endpoint. Served at `/api/v1/openapi`
+  (public), Swagger UI in dev mode at `/q/swagger-ui`. Every build writes
+  `doc/api/openapi.yaml|json` — commit them with API changes, they are the
+  contract for the Android app.
 - `workspace/WorkspaceAccess` — role check for every workspace request
   (viewer < editor < owner). Non-members get 404, too low a role 403.
 - `rest/AuthenticationResource` — `/auth/*`: status (public, tells the frontend the
@@ -94,8 +100,10 @@ The REST API is under `/api/v1` (plus `/auth`):
   Settings files of version 2 (`openedFiles`) are migrated when loaded: files that
   were not open become hidden. Rename/delete/move update all members' settings.
   Synchronized; never hands out its lists.
-- `analyzer/TodoFileAnalyzer` — classifies each line by prefix and picks the file
-  icon (important > question > todo > done). Pure static utility, unit tested.
+- `analyzer/TodoFileAnalyzer` — classifies each line with the rules from
+  `src/main/resources/line-types.json` and picks the file icon (important >
+  question > todo > done). Pure static utility, unit tested against the examples
+  in the JSON.
 - `startup/TodoStartupInitializer` — creates directories, removes expired sessions
   and old backups.
 
@@ -130,9 +138,12 @@ CodeMirror, Font Awesome and SortableJS come from CDNs in `index.html`.
 
 ## Todo file format
 
-Line type is decided by the line's prefix, and the same rules are implemented
-**twice** — in `TodoFileAnalyzer.determineLineType()` (Java, for the icon) and in
-`addHighlighting()` (JS, for editor styling). Change one, change the other.
+Line type is decided by the line's prefix. The rules exist **once**, in
+`src/main/resources/line-types.json`: ordered regex patterns (a subset that works
+the same in Java, JS and Kotlin), the CSS class per type, and example lines with
+their expected type. `TodoFileAnalyzer` (icons) reads the file; the web editor
+(`addHighlighting()`) and the Android app load it from `/api/v1/line-types`.
+`TodoFileAnalyzerTest` checks every example - add one when you add a rule.
 
 | Prefix | Meaning |
 |--------|---------|
@@ -157,8 +168,8 @@ Styling for these lives in `editor_highlighting.css`; everything else is in
 - Errors go back as `ErrorResponseDto` with an `errorMessage` field; the frontend
   reads that field in `parseJsonResponse()` and shows the error modal.
 - Escape filenames in CSS selectors with `CSS.escape()` — they may contain spaces.
-- Tests: JUnit 5. `TodoFileAnalyzerTest` (unit), `WorkspaceTodoResourceTest` (mode
-  `none`), `UsersModeTest`, `RegistrationDisabledTest` and `SharingTest` (mode
+- Tests: JUnit 5. `TodoFileAnalyzerTest` (unit), `WorkspaceTodoResourceTest` and
+  `OpenApiTest` (mode `none`), `UsersModeTest`, `RegistrationDisabledTest` and `SharingTest` (mode
   `users`, mails via `MockMailbox`). Each `@QuarkusTest` runs against its own temp directory through
   a test profile.
 

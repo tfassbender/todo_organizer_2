@@ -1,0 +1,1446 @@
+{
+  "openapi" : "3.1.0",
+  "info" : {
+    "description" : "REST API of the TODO organizer, used by the web frontend and the Android app.\n\n**Auth modes.** With `todo.auth.mode=none` there is no login and exactly one workspace, `default`. With `todo.auth.mode=users` every endpoint except the public ones needs a session: the web app gets an HttpOnly cookie from `POST /auth/login`, apps get a token from `POST /auth/token` and send it as `Authorization: Bearer <token>`. Sessions expire after `todo.session.idle-timeout` without requests. `GET /auth/status` tells which mode is active.\n\n**Files** are identified by workspace id and filename (without the `.todo` extension). Filenames must not contain `/`, `\\` or control characters.\n\n**Conflicts.** GET and PUT return the file's `version` (also as `ETag`). Send it back in `If-Match` on PUT: if someone changed the file in the meantime, the answer is 409 and nothing is written.\n\n**Errors** come as `{\"errorMessage\": \"...\"}`. Workspaces the user is no member of answer 404, too low a role 403, too many attempts 429.",
+    "title" : "TODO Organizer API",
+    "version" : "2.1.1"
+  },
+  "tags" : [ {
+    "name" : "Auth",
+    "description" : "Accounts and sessions (auth mode users)"
+  }, {
+    "name" : "Workspaces",
+    "description" : "Workspaces and their members"
+  }, {
+    "name" : "Todos",
+    "description" : "The todo files of a workspace"
+  }, {
+    "name" : "Settings",
+    "description" : "The current user's view: hidden files and workspaces, file order"
+  }, {
+    "name" : "Info",
+    "description" : "Public information: version and line type rules"
+  } ],
+  "components" : {
+    "securitySchemes" : {
+      "bearer" : {
+        "type" : "http",
+        "description" : "Token from POST /auth/token (apps)",
+        "scheme" : "bearer"
+      },
+      "cookie" : {
+        "type" : "apiKey",
+        "description" : "Session cookie from POST /auth/login (web)",
+        "name" : "todo_session",
+        "in" : "cookie"
+      }
+    },
+    "schemas" : {
+      "AddMember" : {
+        "type" : "object",
+        "properties" : {
+          "email" : {
+            "type" : "string"
+          },
+          "role" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ChangePassword" : {
+        "type" : "object",
+        "properties" : {
+          "currentPassword" : {
+            "type" : "string"
+          },
+          "newPassword" : {
+            "type" : "string"
+          }
+        }
+      },
+      "Email" : {
+        "type" : "object",
+        "properties" : {
+          "email" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ErrorResponseDto" : {
+        "type" : "object",
+        "properties" : {
+          "errorMessage" : {
+            "type" : "string"
+          }
+        }
+      },
+      "Example" : {
+        "type" : "object",
+        "properties" : {
+          "line" : {
+            "type" : "string"
+          },
+          "type" : {
+            "type" : "string"
+          }
+        }
+      },
+      "Hidden" : {
+        "type" : "object",
+        "properties" : {
+          "workspaceId" : {
+            "type" : "string"
+          },
+          "filename" : {
+            "type" : "string"
+          },
+          "hidden" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "LineTypesDto" : {
+        "type" : "object",
+        "properties" : {
+          "description" : {
+            "type" : "string"
+          },
+          "rules" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Rule"
+            }
+          },
+          "defaultType" : {
+            "type" : "string"
+          },
+          "emptyType" : {
+            "type" : "string"
+          },
+          "examples" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Example"
+            }
+          }
+        }
+      },
+      "Login" : {
+        "type" : "object",
+        "properties" : {
+          "email" : {
+            "type" : "string"
+          },
+          "password" : {
+            "type" : "string"
+          },
+          "deviceLabel" : {
+            "type" : "string"
+          }
+        }
+      },
+      "MemberView" : {
+        "type" : "object",
+        "properties" : {
+          "userId" : {
+            "type" : "string"
+          },
+          "displayName" : {
+            "type" : "string"
+          },
+          "role" : {
+            "type" : "string"
+          }
+        }
+      },
+      "Name" : {
+        "type" : "object",
+        "properties" : {
+          "name" : {
+            "type" : "string"
+          }
+        }
+      },
+      "Order" : {
+        "type" : "object",
+        "properties" : {
+          "workspaceId" : {
+            "type" : "string"
+          },
+          "filenames" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        }
+      },
+      "Password" : {
+        "type" : "object",
+        "properties" : {
+          "password" : {
+            "type" : "string"
+          }
+        }
+      },
+      "Register" : {
+        "type" : "object",
+        "properties" : {
+          "email" : {
+            "type" : "string"
+          },
+          "displayName" : {
+            "type" : "string"
+          },
+          "password" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ResetPassword" : {
+        "type" : "object",
+        "properties" : {
+          "token" : {
+            "type" : "string"
+          },
+          "password" : {
+            "type" : "string"
+          }
+        }
+      },
+      "Role" : {
+        "type" : "object",
+        "properties" : {
+          "role" : {
+            "type" : "string"
+          }
+        }
+      },
+      "Rule" : {
+        "type" : "object",
+        "properties" : {
+          "type" : {
+            "type" : "string"
+          },
+          "pattern" : {
+            "type" : "string"
+          },
+          "cssClass" : {
+            "type" : "string"
+          }
+        }
+      },
+      "Target" : {
+        "type" : "object",
+        "properties" : {
+          "targetWorkspace" : {
+            "type" : "string"
+          },
+          "targetFilename" : {
+            "type" : "string"
+          }
+        }
+      },
+      "TodoFileDto" : {
+        "type" : "object",
+        "properties" : {
+          "filename" : {
+            "type" : "string"
+          },
+          "content" : {
+            "type" : "string"
+          },
+          "icon" : {
+            "type" : "string"
+          },
+          "version" : {
+            "type" : "string"
+          },
+          "hidden" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "TodoSettingsDto" : {
+        "type" : "object",
+        "properties" : {
+          "hiddenFiles" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "array",
+              "items" : {
+                "type" : "string"
+              }
+            }
+          },
+          "hiddenWorkspaces" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "fileOrder" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "array",
+              "items" : {
+                "type" : "string"
+              }
+            }
+          },
+          "openedFiles" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        }
+      },
+      "Token" : {
+        "type" : "object",
+        "properties" : {
+          "token" : {
+            "type" : "string"
+          }
+        }
+      },
+      "UserDto" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "email" : {
+            "type" : "string"
+          },
+          "displayName" : {
+            "type" : "string"
+          },
+          "role" : {
+            "type" : "string"
+          }
+        }
+      },
+      "WorkspaceViewDto" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "personal" : {
+            "type" : "boolean"
+          },
+          "role" : {
+            "type" : "string"
+          },
+          "hidden" : {
+            "type" : "boolean"
+          },
+          "members" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/MemberView"
+            }
+          }
+        }
+      }
+    }
+  },
+  "paths" : {
+    "/api/v1/line-types" : {
+      "get" : {
+        "summary" : "The rules that classify the lines of a todo file",
+        "description" : "Ordered prefix patterns with examples - style lines with these instead of implementing the prefixes in the client.",
+        "tags" : [ "Info" ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LineTypesDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/settings" : {
+      "get" : {
+        "summary" : "Read the current user's view settings",
+        "tags" : [ "Settings" ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TodoSettingsDto"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        }, {
+          "cookie" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/settings/hidden" : {
+      "put" : {
+        "summary" : "Hide or show a file, or a whole workspace (filename null)",
+        "description" : "Only changes the current user's view; viewers can do it, too. The personal workspace can't be hidden.",
+        "tags" : [ "Settings" ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/Hidden"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TodoSettingsDto"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Bad Request"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        }, {
+          "cookie" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/settings/order" : {
+      "put" : {
+        "summary" : "Store the sidebar order of a workspace's files",
+        "tags" : [ "Settings" ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/Order"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TodoSettingsDto"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Bad Request"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        }, {
+          "cookie" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/version" : {
+      "get" : {
+        "summary" : "The application version",
+        "tags" : [ "Info" ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "object",
+                  "additionalProperties" : {
+                    "type" : "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces" : {
+      "get" : {
+        "summary" : "List the user's workspaces",
+        "description" : "The personal workspace first, then by name. In auth mode none only the workspace default.",
+        "tags" : [ "Workspaces" ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/WorkspaceViewDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        }, {
+          "cookie" : [ ]
+        } ]
+      },
+      "post" : {
+        "summary" : "Create a shared workspace",
+        "description" : "The current user becomes owner. Auth mode users only.",
+        "tags" : [ "Workspaces" ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/Name"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "description" : "Created",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/WorkspaceViewDto"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Bad Request"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        }, {
+          "cookie" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/workspaces/{ws}" : {
+      "put" : {
+        "summary" : "Rename a workspace",
+        "description" : "Owner only; not the personal workspace.",
+        "tags" : [ "Workspaces" ],
+        "parameters" : [ {
+          "name" : "ws",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/Name"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/WorkspaceViewDto"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Bad Request"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        }, {
+          "cookie" : [ ]
+        } ]
+      },
+      "get" : {
+        "summary" : "Read a workspace with its members",
+        "tags" : [ "Workspaces" ],
+        "parameters" : [ {
+          "name" : "ws",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "404" : {
+            "description" : "Not found or no member"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        }, {
+          "cookie" : [ ]
+        } ]
+      },
+      "delete" : {
+        "summary" : "Delete a workspace with all its files",
+        "description" : "Owner only. All members lose access.",
+        "tags" : [ "Workspaces" ],
+        "parameters" : [ {
+          "name" : "ws",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "Deleted"
+          },
+          "403" : {
+            "description" : "Not the owner"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        }, {
+          "cookie" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/workspaces/{ws}/members" : {
+      "post" : {
+        "summary" : "Add a member by exact email address",
+        "description" : "Owner only. The account must exist; the workspace just appears for the new member. Rate-limited.",
+        "tags" : [ "Workspaces" ],
+        "parameters" : [ {
+          "name" : "ws",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AddMember"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "description" : "The workspace with the new member",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/WorkspaceViewDto"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "No account with this email"
+          },
+          "409" : {
+            "description" : "Already a member"
+          },
+          "429" : {
+            "description" : "Too many lookups"
+          },
+          "400" : {
+            "description" : "Bad Request"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        }, {
+          "cookie" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/workspaces/{ws}/members/{userId}" : {
+      "delete" : {
+        "summary" : "Remove a member, or leave the workspace",
+        "description" : "Owners remove others; every member can remove themselves (leave). The last owner can't leave.",
+        "tags" : [ "Workspaces" ],
+        "parameters" : [ {
+          "name" : "userId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "ws",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "Removed"
+          },
+          "409" : {
+            "description" : "The workspace would have no owner"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        }, {
+          "cookie" : [ ]
+        } ]
+      },
+      "put" : {
+        "summary" : "Change the role of a member",
+        "description" : "Owner only. The last owner can't give up the role.",
+        "tags" : [ "Workspaces" ],
+        "parameters" : [ {
+          "name" : "userId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "ws",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/Role"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "409" : {
+            "description" : "The workspace would have no owner"
+          },
+          "400" : {
+            "description" : "Bad Request"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        }, {
+          "cookie" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/workspaces/{ws}/todos" : {
+      "get" : {
+        "summary" : "List the files of a workspace",
+        "description" : "In the user's order, with the hidden flag. Hidden files come without content; ?no-content leaves out all content.",
+        "tags" : [ "Todos" ],
+        "parameters" : [ {
+          "name" : "ws",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "The files",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/TodoFileDto"
+                  }
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Workspace not found"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        }, {
+          "cookie" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/workspaces/{ws}/todos/{filename}" : {
+      "put" : {
+        "summary" : "Replace the content of a file",
+        "description" : "Body: the new content as text/plain. Send If-Match with the version from GET/PUT to detect conflicting edits. Needs editor rights.",
+        "tags" : [ "Todos" ],
+        "parameters" : [ {
+          "name" : "filename",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "ws",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "If-Match",
+          "in" : "header",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "text/plain" : {
+              "schema" : {
+                "type" : "string"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "Saved; the response carries the new version and the recomputed icon",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TodoFileDto"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Viewer only"
+          },
+          "404" : {
+            "description" : "The file was moved or deleted in the meantime"
+          },
+          "409" : {
+            "description" : "The file was changed in the meantime (If-Match mismatch)",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        }, {
+          "cookie" : [ ]
+        } ]
+      },
+      "get" : {
+        "summary" : "Read a file",
+        "tags" : [ "Todos" ],
+        "parameters" : [ {
+          "name" : "filename",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "ws",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "The file, its version also in the ETag header",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TodoFileDto"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "File or workspace not found"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        }, {
+          "cookie" : [ ]
+        } ]
+      },
+      "delete" : {
+        "summary" : "Delete a file",
+        "description" : "Needs editor rights. The last state stays in the daily backup.",
+        "tags" : [ "Todos" ],
+        "parameters" : [ {
+          "name" : "filename",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "ws",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "Deleted"
+          },
+          "403" : {
+            "description" : "Viewer only"
+          },
+          "404" : {
+            "description" : "Not found"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        }, {
+          "cookie" : [ ]
+        } ]
+      },
+      "post" : {
+        "summary" : "Create a file",
+        "description" : "Needs editor rights. The new file is visible.",
+        "tags" : [ "Todos" ],
+        "parameters" : [ {
+          "name" : "filename",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "ws",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "201" : {
+            "description" : "Created",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TodoFileDto"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Viewer only"
+          },
+          "409" : {
+            "description" : "The name is taken"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        }, {
+          "cookie" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/workspaces/{ws}/todos/{filename}/copy" : {
+      "post" : {
+        "summary" : "Copy a file",
+        "description" : "Within the workspace under a new name, or into another workspace. Needs read access here and editor rights in the target.",
+        "tags" : [ "Todos" ],
+        "parameters" : [ {
+          "name" : "filename",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "ws",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/Target"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "description" : "The copy",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TodoFileDto"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "No editor rights in the target"
+          },
+          "409" : {
+            "description" : "The target name is taken"
+          },
+          "400" : {
+            "description" : "Bad Request"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        }, {
+          "cookie" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/workspaces/{ws}/todos/{filename}/move" : {
+      "post" : {
+        "summary" : "Rename or move a file",
+        "description" : "Same workspace: rename (keeps every member's hidden flag and order). Other workspace: move. Needs editor rights in both.",
+        "tags" : [ "Todos" ],
+        "parameters" : [ {
+          "name" : "filename",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "ws",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/Target"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "The file at its new place",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TodoFileDto"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "No editor rights"
+          },
+          "409" : {
+            "description" : "The target name is taken"
+          },
+          "400" : {
+            "description" : "Bad Request"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        }, {
+          "cookie" : [ ]
+        } ]
+      }
+    },
+    "/auth/change-password" : {
+      "post" : {
+        "summary" : "Change the password",
+        "description" : "Ends all sessions, including this one.",
+        "tags" : [ "Auth" ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ChangePassword"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "403" : {
+            "description" : "The current password is wrong"
+          },
+          "400" : {
+            "description" : "Bad Request"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        }, {
+          "cookie" : [ ]
+        } ]
+      }
+    },
+    "/auth/delete-account" : {
+      "post" : {
+        "summary" : "Delete the account",
+        "description" : "Deletes the personal workspace and the shared workspaces the user is the only owner of.",
+        "tags" : [ "Auth" ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/Password"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "403" : {
+            "description" : "The password is wrong"
+          },
+          "409" : {
+            "description" : "The admin can't be deleted while other accounts exist"
+          },
+          "400" : {
+            "description" : "Bad Request"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        }, {
+          "cookie" : [ ]
+        } ]
+      }
+    },
+    "/auth/forgot-password" : {
+      "post" : {
+        "summary" : "Send a password reset link (valid for one hour)",
+        "tags" : [ "Auth" ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/Email"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "202" : {
+            "description" : "Accepted (also for unknown emails)"
+          },
+          "400" : {
+            "description" : "Bad Request"
+          }
+        }
+      }
+    },
+    "/auth/login" : {
+      "post" : {
+        "summary" : "Log in (web)",
+        "description" : "Sets the HttpOnly session cookie; the body is the user.",
+        "tags" : [ "Auth" ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/Login"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "Logged in",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UserDto"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Wrong email or password"
+          },
+          "403" : {
+            "description" : "Email not confirmed yet"
+          },
+          "429" : {
+            "description" : "Too many failed attempts"
+          },
+          "400" : {
+            "description" : "Bad Request"
+          }
+        }
+      }
+    },
+    "/auth/logout" : {
+      "post" : {
+        "summary" : "End this session",
+        "tags" : [ "Auth" ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : { }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        }, {
+          "cookie" : [ ]
+        } ]
+      }
+    },
+    "/auth/logout-all" : {
+      "post" : {
+        "summary" : "End all sessions of the user, including this one",
+        "tags" : [ "Auth" ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : { }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        }, {
+          "cookie" : [ ]
+        } ]
+      }
+    },
+    "/auth/register" : {
+      "post" : {
+        "summary" : "Register an account",
+        "description" : "Sends a confirmation mail. Answers the same whether or not the email already has an account.",
+        "tags" : [ "Auth" ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/Register"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "202" : {
+            "description" : "Accepted"
+          },
+          "403" : {
+            "description" : "Registration is disabled"
+          },
+          "429" : {
+            "description" : "Too many attempts"
+          },
+          "400" : {
+            "description" : "Bad Request"
+          }
+        }
+      }
+    },
+    "/auth/resend-verification" : {
+      "post" : {
+        "summary" : "Send the confirmation mail again",
+        "tags" : [ "Auth" ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/Email"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "202" : {
+            "description" : "Accepted (also for unknown emails)"
+          },
+          "400" : {
+            "description" : "Bad Request"
+          }
+        }
+      }
+    },
+    "/auth/reset-password" : {
+      "post" : {
+        "summary" : "Set a new password with the token from the mail",
+        "description" : "Ends all sessions.",
+        "tags" : [ "Auth" ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ResetPassword"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "400" : {
+            "description" : "Invalid or expired token, or password too short"
+          }
+        }
+      }
+    },
+    "/auth/status" : {
+      "get" : {
+        "summary" : "Auth mode and the logged-in user (public)",
+        "description" : "authMode is none or users; in mode users also registrationOpen and user (null if not logged in).",
+        "tags" : [ "Auth" ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "object",
+                  "additionalProperties" : { }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/token" : {
+      "post" : {
+        "summary" : "Log in (apps)",
+        "description" : "Returns {token, user}. Send the token as Authorization: Bearer.",
+        "tags" : [ "Auth" ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/Login"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "401" : {
+            "description" : "Wrong email or password"
+          },
+          "403" : {
+            "description" : "Email not confirmed yet"
+          },
+          "429" : {
+            "description" : "Too many failed attempts"
+          },
+          "400" : {
+            "description" : "Bad Request"
+          }
+        }
+      }
+    },
+    "/auth/verify" : {
+      "post" : {
+        "summary" : "Confirm the email address with the token from the mail",
+        "tags" : [ "Auth" ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/Token"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "400" : {
+            "description" : "Invalid or expired token"
+          }
+        }
+      }
+    }
+  },
+  "servers" : [ {
+    "url" : "http://localhost:4711",
+    "description" : "Auto generated value"
+  }, {
+    "url" : "http://0.0.0.0:4711",
+    "description" : "Auto generated value"
+  } ]
+}

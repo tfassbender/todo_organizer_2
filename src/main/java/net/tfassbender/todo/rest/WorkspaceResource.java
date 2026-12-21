@@ -1,5 +1,12 @@
 package net.tfassbender.todo.rest;
 
+import org.eclipse.microprofile.openapi.annotations.Operation;
+import org.eclipse.microprofile.openapi.annotations.media.Content;
+import org.eclipse.microprofile.openapi.annotations.media.Schema;
+import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
+import org.eclipse.microprofile.openapi.annotations.security.SecurityRequirement;
+import org.eclipse.microprofile.openapi.annotations.security.SecurityRequirements;
+import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.DELETE;
@@ -32,6 +39,8 @@ import java.util.List;
 /**
  * Workspaces and their members. Sharing needs auth mode "users"; in mode "none" there is only the default workspace.
  */
+@Tag(name = "Workspaces")
+@SecurityRequirements({@SecurityRequirement(name = TodoApiDefinition.BEARER), @SecurityRequirement(name = TodoApiDefinition.COOKIE)})
 @Path("/api/v1/workspaces")
 @Produces(MediaType.APPLICATION_JSON)
 @Consumes(MediaType.APPLICATION_JSON)
@@ -59,17 +68,22 @@ public class WorkspaceResource {
   RateLimiter rateLimiter;
 
   @GET
+  @Operation(summary = "List the user's workspaces", description = "The personal workspace first, then by name. In auth mode none only the workspace default.")
   public List<WorkspaceViewDto> list() {
     return workspaceAccess.mine().stream().map(this::toView).toList();
   }
 
   @GET
   @Path("/{ws}")
+  @Operation(summary = "Read a workspace with its members")
+  @APIResponse(responseCode = "404", description = "Not found or no member")
   public WorkspaceViewDto get(@PathParam("ws") String workspaceId) {
     return toView(workspaceAccess.require(workspaceId, WorkspaceDto.ROLE_VIEWER));
   }
 
   @POST
+  @Operation(summary = "Create a shared workspace", description = "The current user becomes owner. Auth mode users only.")
+  @APIResponse(responseCode = "201", description = "Created", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = WorkspaceViewDto.class)))
   public Response create(WorkspaceRequests.Name request) {
     requireUsersMode();
     String name = validateName(request == null ? null : request.name);
@@ -79,6 +93,7 @@ public class WorkspaceResource {
 
   @PUT
   @Path("/{ws}")
+  @Operation(summary = "Rename a workspace", description = "Owner only; not the personal workspace.")
   public WorkspaceViewDto rename(@PathParam("ws") String workspaceId, WorkspaceRequests.Name request) {
     WorkspaceAccess.Access access = requireSharedWorkspace(workspaceId);
     workspaceService.rename(workspaceId, validateName(request == null ? null : request.name));
@@ -90,6 +105,9 @@ public class WorkspaceResource {
    */
   @DELETE
   @Path("/{ws}")
+  @Operation(summary = "Delete a workspace with all its files", description = "Owner only. All members lose access.")
+  @APIResponse(responseCode = "204", description = "Deleted")
+  @APIResponse(responseCode = "403", description = "Not the owner")
   public Response delete(@PathParam("ws") String workspaceId) {
     WorkspaceAccess.Access access = requireSharedWorkspace(workspaceId);
     try {
@@ -108,6 +126,11 @@ public class WorkspaceResource {
    */
   @POST
   @Path("/{ws}/members")
+  @Operation(summary = "Add a member by exact email address", description = "Owner only. The account must exist; the workspace just appears for the new member. Rate-limited.")
+  @APIResponse(responseCode = "201", description = "The workspace with the new member", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = WorkspaceViewDto.class)))
+  @APIResponse(responseCode = "404", description = "No account with this email")
+  @APIResponse(responseCode = "409", description = "Already a member")
+  @APIResponse(responseCode = "429", description = "Too many lookups")
   public Response addMember(@PathParam("ws") String workspaceId, WorkspaceRequests.AddMember request) {
     requireSharedWorkspace(workspaceId);
     if (!rateLimiter.tryAcquire("member-lookup:" + userContext.getUserId(), 30, Duration.ofMinutes(15))) {
@@ -131,6 +154,8 @@ public class WorkspaceResource {
 
   @PUT
   @Path("/{ws}/members/{userId}")
+  @Operation(summary = "Change the role of a member", description = "Owner only. The last owner can't give up the role.")
+  @APIResponse(responseCode = "409", description = "The workspace would have no owner")
   public WorkspaceViewDto changeRole(@PathParam("ws") String workspaceId, @PathParam("userId") String userId, WorkspaceRequests.Role request) {
     WorkspaceAccess.Access access = requireSharedWorkspace(workspaceId);
     String role = request == null ? null : request.role;
@@ -151,6 +176,9 @@ public class WorkspaceResource {
    */
   @DELETE
   @Path("/{ws}/members/{userId}")
+  @Operation(summary = "Remove a member, or leave the workspace", description = "Owners remove others; every member can remove themselves (leave). The last owner can't leave.")
+  @APIResponse(responseCode = "204", description = "Removed")
+  @APIResponse(responseCode = "409", description = "The workspace would have no owner")
   public Response removeMember(@PathParam("ws") String workspaceId, @PathParam("userId") String userId) {
     requireUsersMode();
     boolean leaving = userId.equals(userContext.getUserId());

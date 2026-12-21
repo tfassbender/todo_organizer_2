@@ -4,8 +4,31 @@ import net.tfassbender.todo.dto.TodoFileDto;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 class TodoFileAnalyzerTest {
+
+  /**
+   * The examples in line-types.json are the contract for every client (web, Android) - the backend must pass them, too.
+   */
+  @Test
+  void allExamplesOfTheLineTypeRulesAreClassifiedAsListed() {
+    var lineTypes = TodoFileAnalyzer.getLineTypes();
+    assertFalse(lineTypes.examples.isEmpty());
+
+    for (var example : lineTypes.examples) {
+      assertEquals(example.type, TodoFileAnalyzer.determineLineType(example.line), "line: '" + example.line + "'");
+    }
+  }
+
+  @Test
+  void everyRuleHasAnExample() {
+    var lineTypes = TodoFileAnalyzer.getLineTypes();
+    for (var rule : lineTypes.rules) {
+      boolean covered = lineTypes.examples.stream().anyMatch(e -> e.type.equals(rule.type));
+      assertEquals(true, covered, "no example for " + rule.type);
+    }
+  }
 
   @Test
   void testAddIcon_done() {

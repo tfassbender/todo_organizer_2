@@ -65,42 +65,31 @@ const editor = CodeMirror.fromTextArea(document.getElementById('editor'), {
 // Make the editor globally accessible
 window.cm = editor;
 
+// The line type rules come from the backend (line-types.json) - the same rules decide the file icons
+// and are used by the Android app, so they are defined only once.
+let lineRules = [];
+
+fetch('/api/v1/line-types')
+  .then(res => res.json())
+  .then(lineTypes => {
+    lineRules = lineTypes.rules.map(rule => ({ regex: new RegExp(rule.pattern), cssClass: rule.cssClass }));
+    addHighlighting();
+  })
+  .catch(err => console.error("Failed to load the line type rules:", err));
+
 function addHighlighting() {
   const totalLines = editor.lineCount();
 
   for (let i = 0; i < totalLines; i++) {
     const line = editor.getLine(i);
-    const trimmed = line.trim();
 
     // Remove all previously applied custom line classes
     editor.removeLineClass(i, "wrap", null);
 
-    // Headings
-    if (/^#### /.test(line)) {
-      editor.addLineClass(i, "wrap", "line-headline-4");
-    } else if (/^### /.test(line)) {
-      editor.addLineClass(i, "wrap", "line-headline-3");
-    } else if (/^## /.test(line)) {
-      editor.addLineClass(i, "wrap", "line-headline-2");
-    } else if (/^# /.test(line)) {
-      editor.addLineClass(i, "wrap", "line-headline-1");
-    }
-
-    // Other prefixes (ignore leading whitespace)
-    else if (/^\s*!/.test(line)) {
-      editor.addLineClass(i, "wrap", "line-important");
-    } else if (/^\s*\?/.test(line)) {
-      editor.addLineClass(i, "wrap", "line-question");
-    } else if (/^\s*\/\/\-/.test(line)) {
-      editor.addLineClass(i, "wrap", "line-struck-comment");
-    } else if (/^\s*\/\/ /.test(line)) {
-      editor.addLineClass(i, "wrap", "line-comment");
-    } else if (/^\s*\/ /.test(line)) {
-      editor.addLineClass(i, "wrap", "line-done");
-    } else if (/^\s*>/.test(line)) {
-      editor.addLineClass(i, "wrap", "line-result");
-    } else if (/^\s*\/-/.test(line)) {
-      editor.addLineClass(i, "wrap", "line-struck");
+    // The first matching rule wins
+    const rule = lineRules.find(r => r.regex.test(line));
+    if (rule && rule.cssClass) {
+      editor.addLineClass(i, "wrap", rule.cssClass);
     }
   }
 }

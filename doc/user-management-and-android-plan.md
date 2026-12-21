@@ -1,6 +1,6 @@
 # Plan: User Management, Sharing and Android App
 
-Status: phases 1 to 4 implemented (2026-12-21); next is phase 5 (OpenAPI).
+Status: phases 1 to 5 implemented (2026-12-21); next is phase 6 (Android MVP).
 Related: [bugs-and-enhancements.md](bugs-and-enhancements.md), mockups in [mockups/](mockups/).
 
 ## Goals
@@ -186,6 +186,8 @@ the design is simpler, and a single server gains nothing from statelessness.
 4. **Sharing:** workspaces, members, roles, visibility, copy/move, conflict handling in the UI.
    *(done; the API moved to `/api/v1` in this step and the old `/todos` endpoints
    were removed, so phase 5 only adds OpenAPI)*
-5. **API cleanup:** `/api/v1` and OpenAPI.
+5. **API cleanup:** `/api/v1` and OpenAPI. *(done: spec at `/api/v1/openapi` and in
+   [api/openapi.yaml](api/openapi.yaml); line type rules with examples at
+   `/api/v1/line-types`)*
 6. **Android MVP:** login, file list, editor view, hybrid view, view setting.
 7. **Later:** offline mode, 3-way merge, trash/history, Android widgets.

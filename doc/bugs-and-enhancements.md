@@ -65,9 +65,10 @@ when it is done.
 - [x] `escapeRegex` is defined twice as a global (`code_mirror_editor.js` and `search.js`).
 - [x] Drag-and-drop reads the new order from `span.textContent`. Use the
   `data-filename` attribute instead.
-- [ ] The line-type rules are duplicated in Java (`TodoFileAnalyzer`) and
+- [x] The line-type rules are duplicated in Java (`TodoFileAnalyzer`) and
   JS (`addHighlighting()`). An Android app would add a third copy. Consider
   having the backend return line types, or a shared spec with tests.
+  Done: `line-types.json` holds the rules and examples, served at `/api/v1/line-types`.
 
 ## Tests
 

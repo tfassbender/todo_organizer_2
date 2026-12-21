@@ -144,6 +144,8 @@ class UsersModeTest {
     given().get("/api/v1/settings").then().statusCode(401);
     given().cookie(SESSION_COOKIE, "made-up-token").get("/api/v1/workspaces").then().statusCode(401);
     given().get("/api/v1/version").then().statusCode(200);
+    given().get("/api/v1/line-types").then().statusCode(200);
+    given().get("/api/v1/openapi").then().statusCode(200);
   }
 
   // --- registration and verification ---
