@@ -236,6 +236,15 @@ class TodoResourceTest {
             .body("errorMessage", containsString("must not contain"));
   }
 
+  // --- auth mode "none" ---
+
+  @Test
+  void noLoginInAuthModeNone() {
+    given().get("/auth/status").then().statusCode(200).body("authMode", is("none"));
+    given().contentType(ContentType.JSON).body("{}").post("/auth/login").then().statusCode(404);
+    given().contentType(ContentType.JSON).body("{}").post("/auth/register").then().statusCode(404);
+  }
+
   // --- version ---
 
   @Test

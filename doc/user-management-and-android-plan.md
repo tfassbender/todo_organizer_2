@@ -1,6 +1,6 @@
 # Plan: User Management, Sharing and Android App
 
-Status: agreed concept, nothing implemented yet (2026-12-21).
+Status: phases 1 and 2 implemented (2026-12-21); next is phase 3 (web auth).
 Related: [bugs-and-enhancements.md](bugs-and-enhancements.md), mockups in [mockups/](mockups/).
 
 ## Goals
@@ -46,7 +46,11 @@ One config switch, two code paths:
 
 ## 3. Accounts and registration
 
-- Account fields: id, email, display name, bcrypt hash, emailVerified, created, role (admin/user).
+- Account fields: id, email, display name, bcrypt hash, emailVerified, created.
+- **Admin:** the account whose email matches `todo.admin.email` in
+  application.properties. The role is derived from that setting, not stored. The
+  admin email can always register (even with registration disabled), and the admin
+  account takes over the files that were in `todos.path` in mode `none`.
 - Passwords are hashed with bcrypt (`BcryptUtil` from `quarkus-elytron-security-common`).
 - **Self-registration** with email, display name and password, behind a
   `todo.registration.enabled` toggle.
@@ -169,9 +173,12 @@ the design is simpler, and a single server gains nothing from statelessness.
 ## Phases
 
 1. **Fixes and foundation:** the bug and security fixes, atomic writes, ETags,
-   RestAssured tests.
+   RestAssured tests. *(done)*
 2. **Backend users mode:** workspace-aware storage, `UserContext`, accounts,
-   sessions, registration and mails, migration of the existing settings.
+   sessions, registration and mails, migration of the existing settings. *(done:
+   the admin account (`todo.admin.email`) owns the existing files and settings; `/auth/login` sets the
+   cookie, `/auth/token` returns a Bearer token for the app; the settings keep the
+   `openedFiles` format until visibility arrives in phase 4)*
 3. **Web auth:** login, register and reset pages, plus deployment docs
    (reverse proxy with HTTPS, SMTP config).
 4. **Sharing:** workspaces, members, roles, visibility, copy/move, conflict handling in the UI.

@@ -11,6 +11,8 @@ dependencies {
     implementation(enforcedPlatform("io.quarkus:quarkus-bom:3.33.5"))
     implementation("io.quarkus:quarkus-rest")
     implementation("io.quarkus:quarkus-rest-jackson")
+    implementation("io.quarkus:quarkus-elytron-security-common") // BcryptUtil
+    implementation("io.quarkus:quarkus-mailer")
 
     testImplementation("io.quarkus:quarkus-junit5")
     testImplementation("io.rest-assured:rest-assured")

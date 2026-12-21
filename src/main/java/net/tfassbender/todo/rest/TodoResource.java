@@ -8,11 +8,13 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.UriInfo;
 import net.tfassbender.todo.analyzer.TodoFileAnalyzer;
+import net.tfassbender.todo.auth.UserContext;
 import net.tfassbender.todo.dto.ErrorResponseDto;
 import net.tfassbender.todo.dto.TodoFileDto;
 import net.tfassbender.todo.exception.VersionConflictException;
 import net.tfassbender.todo.service.SettingsService;
 import net.tfassbender.todo.service.TodoService;
+import net.tfassbender.todo.workspace.WorkspaceService;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 
 import java.io.IOException;
@@ -32,8 +34,21 @@ public class TodoResource {
   @Inject
   SettingsService settingsService;
 
+  @Inject
+  WorkspaceService workspaceService;
+
+  @Inject
+  UserContext userContext;
+
   @ConfigProperty(name = "application.version")
   String applicationVersion;
+
+  /**
+   * The directory /todos works on: the user's personal workspace (the todos directory itself in auth mode "none").
+   */
+  private java.nio.file.Path dir() { // fully qualified: jakarta.ws.rs.Path is imported
+    return workspaceService.directoryOf(userContext.getPersonalWorkspaceId());
+  }
 
   @GET
   public Response listTodos(@Context UriInfo uriInfo) {
@@ -41,7 +56,7 @@ public class TodoResource {
     List<String> noContentValues = uriInfo.getQueryParameters().get("no-content");
     boolean noContent = noContentValues != null && !noContentValues.contains("false");
     try {
-      List<TodoFileDto> files = noContent ? todoService.listTodoFilesWithoutContent() : todoService.listTodoFiles();
+      List<TodoFileDto> files = noContent ? todoService.listTodoFilesWithoutContent(dir()) : todoService.listTodoFiles(dir());
       return Response.ok(files).build();
     }
     catch (IOException e) {
@@ -53,12 +68,12 @@ public class TodoResource {
   @Path("/opened")
   public Response listOpenedTodos() {
     try {
-      List<String> openedFiles = settingsService.getOpenedFiles();
+      List<String> openedFiles = settingsService.getOpenedFiles(userContext.getUserId());
       if (openedFiles.isEmpty()) {
         return Response.ok(List.of()).build(); // Return empty list if no files are opened
       }
 
-      List<TodoFileDto> todos = todoService.listTodoFiles();
+      List<TodoFileDto> todos = todoService.listTodoFiles(dir());
       List<TodoFileDto> openedTodos = filterAndSortTodos(todos, openedFiles);
 
       return Response.ok(openedTodos).build();
@@ -86,7 +101,7 @@ public class TodoResource {
   @Path("/{filename}")
   public Response getTodoFile(@PathParam("filename") String filename) {
     try {
-      TodoFileDto dto = todoService.readTodoFile(filename);
+      TodoFileDto dto = todoService.readTodoFile(dir(), filename);
       TodoFileAnalyzer.addIcon(dto);
       return Response.ok(dto).tag(dto.version).build();
     }
@@ -100,10 +115,10 @@ public class TodoResource {
   @Consumes(MediaType.WILDCARD) // no request body
   public Response openTodoFile(@PathParam("filename") String filename) {
     try {
-      TodoFileDto dto = todoService.readTodoFile(filename);
+      TodoFileDto dto = todoService.readTodoFile(dir(), filename);
       TodoFileAnalyzer.addIcon(dto);
 
-      settingsService.openFile(filename);
+      settingsService.openFile(userContext.getUserId(), filename);
 
       return Response.ok(dto).tag(dto.version).build();
     }
@@ -115,7 +130,7 @@ public class TodoResource {
   @DELETE
   @Path("/opened/{filename}")
   public Response closeTodoFile(@PathParam("filename") String filename) {
-    settingsService.closeFile(filename);
+    settingsService.closeFile(userContext.getUserId(), filename);
 
     return Response.ok().build();
   }
@@ -130,12 +145,12 @@ public class TodoResource {
 
     // Validate that all filenames exist
     for (String filename : filenames) {
-      if (!todoService.todoFileExists(filename)) {
+      if (!todoService.todoFileExists(dir(), filename)) {
         return Response.status(Response.Status.NOT_FOUND).entity(new ErrorResponseDto("File not found: " + filename)).build();
       }
     }
 
-    settingsService.setOpenedFiles(filenames);
+    settingsService.setOpenedFiles(userContext.getUserId(), filenames);
 
     return Response.ok().build();
   }
@@ -150,14 +165,14 @@ public class TodoResource {
   @Path("/{filename}")
   @Consumes(MediaType.TEXT_PLAIN)
   public Response updateTodo(@PathParam("filename") String filename, @HeaderParam(HttpHeaders.IF_MATCH) String ifMatch, String content) {
-    if (!todoService.todoFileExists(filename)) {
+    if (!todoService.todoFileExists(dir(), filename)) {
       return Response.status(Response.Status.NOT_FOUND) //
               .entity(new ErrorResponseDto("Todo file to update not found: " + filename + " - use POST to create a new one.")) //
               .build();
     }
 
     try {
-      TodoFileDto dto = todoService.updateTodoFile(filename, content == null ? "" : content, parseEntityTag(ifMatch));
+      TodoFileDto dto = todoService.updateTodoFile(dir(), filename, content == null ? "" : content, parseEntityTag(ifMatch));
       TodoFileAnalyzer.addIcon(dto); // analyze the icon to send it back updated
 
       return Response.ok(dto).tag(dto.version).build();
@@ -197,17 +212,17 @@ public class TodoResource {
     if (filename == null || filename.isBlank()) {
       return Response.status(Response.Status.BAD_REQUEST).entity(new ErrorResponseDto("Filename must not be empty")).build();
     }
-    if (todoService.todoFileExists(filename)) {
+    if (todoService.todoFileExists(dir(), filename)) {
       return Response.status(Response.Status.CONFLICT).entity(new ErrorResponseDto("Todo file already exists: " + filename)).build();
     }
 
     try {
       TodoFileDto dto = new TodoFileDto(filename, "# " + filename + "\n\n<add a todo here>\n");
-      todoService.saveTodoFile(dto);
+      todoService.saveTodoFile(dir(), dto);
       TodoFileAnalyzer.addIcon(dto);
 
       // add the new file to the opened files in settings
-      settingsService.openFile(filename);
+      settingsService.openFile(userContext.getUserId(), filename);
 
       return Response.status(Response.Status.CREATED).entity(dto).tag(dto.version).build();
     }

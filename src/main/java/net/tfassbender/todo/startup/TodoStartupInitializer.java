@@ -4,8 +4,14 @@ import io.quarkus.runtime.StartupEvent;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.event.Observes;
 import jakarta.inject.Inject;
+import net.tfassbender.todo.auth.AuthMode;
+import net.tfassbender.todo.auth.SessionService;
+import net.tfassbender.todo.auth.UserStore;
+import net.tfassbender.todo.dto.UserAccountDto;
 import net.tfassbender.todo.service.SettingsService;
 import net.tfassbender.todo.service.TodoService;
+import net.tfassbender.todo.storage.AtomicFiles;
+import net.tfassbender.todo.workspace.WorkspaceService;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -16,8 +22,6 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
-import java.util.Comparator;
-import java.util.List;
 import java.util.stream.Stream;
 
 @ApplicationScoped
@@ -31,17 +35,50 @@ public class TodoStartupInitializer {
   @ConfigProperty(name = "todos.backup.days", defaultValue = "30")
   int backupDays;
 
+  @ConfigProperty(name = "todo.auth.mode", defaultValue = "none")
+  AuthMode authMode;
+
+  @ConfigProperty(name = "todo.auth.password")
+  java.util.Optional<String> legacyPassword;
+
+  @ConfigProperty(name = "todo.admin.email")
+  java.util.Optional<String> adminEmail;
+
   @Inject
   SettingsService settingsService;
 
+  @Inject
+  WorkspaceService workspaceService;
+
+  @Inject
+  UserStore userStore;
+
+  @Inject
+  SessionService sessionService;
+
   void onStartup(@Observes StartupEvent startupEvent) {
     Path todosDir = Paths.get(todosPath);
-    Path todosSettingsDir = todosDir.resolve(".settings");
-
     createDirectory(todosDir);
-    createDirectory(todosSettingsDir);
-    initAndValidateSettings();
-    removeOldBackups(todosDir.resolve(TodoService.BACKUP_DIRECTORY));
+    createDirectory(todosDir.resolve(".settings"));
+
+    log.info("Auth mode: {}", authMode.name().toLowerCase());
+    if (legacyPassword.filter(p -> !p.isBlank()).isPresent()) {
+      log.warn("todo.auth.password is no longer supported and is ignored. Use todo.auth.mode=users to require a login.");
+    }
+    if (authMode == AuthMode.NONE) {
+      removeMissingOpenedFiles(null, WorkspaceService.DEFAULT_ID);
+    }
+    else {
+      if (adminEmail.filter(e -> !e.isBlank()).isEmpty()) {
+        log.warn("todo.admin.email is not set: there is no admin, and the todo files in {} belong to nobody", todosPath);
+      }
+      sessionService.removeExpiredSessions();
+      for (UserAccountDto account : userStore.all()) {
+        removeMissingOpenedFiles(account.id, account.personalWorkspaceId);
+      }
+    }
+
+    workspaceService.allWorkspaceDirectories().forEach(dir -> removeOldBackups(dir.resolve(TodoService.BACKUP_DIRECTORY)));
   }
 
   private void createDirectory(Path directory) {
@@ -59,13 +96,16 @@ public class TodoStartupInitializer {
     }
   }
 
-  private void initAndValidateSettings() {
-    // for each opened file, check if it exists (and if not, remove it from the list)
-    settingsService.removeOpenedFilesIf(file -> {
-      Path filePath = Paths.get(todosPath, file + TodoService.FILE_EXTENSION);
+  /**
+   * Drops opened files that no longer exist from the user's settings.
+   */
+  private void removeMissingOpenedFiles(String userId, String workspaceId) {
+    Path dir = workspaceService.directoryOf(workspaceId);
+    settingsService.removeOpenedFilesIf(userId, file -> {
+      Path filePath = dir.resolve(file + TodoService.FILE_EXTENSION);
       boolean exists = Files.exists(filePath);
       if (!exists) {
-        log.warn("Opened file does not exist: {} - removing it from settings file", filePath.toAbsolutePath());
+        log.warn("Opened file does not exist: {} - removing it from the settings", filePath.toAbsolutePath());
       }
       return !exists;
     });
@@ -83,7 +123,7 @@ public class TodoStartupInitializer {
     try (Stream<Path> dayDirs = Files.list(backupDir)) {
       for (Path dayDir : dayDirs.filter(Files::isDirectory).toList()) {
         if (isOlderThan(dayDir, oldestToKeep)) {
-          deleteRecursively(dayDir);
+          AtomicFiles.deleteRecursively(dayDir);
           log.info("Removed old backup: {}", dayDir);
         }
       }
@@ -99,16 +139,6 @@ public class TodoStartupInitializer {
     }
     catch (DateTimeParseException e) {
       return false; // not a backup directory - leave it alone
-    }
-  }
-
-  private static void deleteRecursively(Path dir) throws IOException {
-    List<Path> paths;
-    try (Stream<Path> walk = Files.walk(dir)) {
-      paths = walk.sorted(Comparator.reverseOrder()).toList();
-    }
-    for (Path path : paths) {
-      Files.delete(path);
     }
   }
 }

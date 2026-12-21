@@ -5,18 +5,15 @@ import net.tfassbender.todo.analyzer.TodoFileAnalyzer;
 import net.tfassbender.todo.dto.TodoFileDto;
 import net.tfassbender.todo.exception.InvalidFilenameException;
 import net.tfassbender.todo.exception.VersionConflictException;
-import org.eclipse.microprofile.config.inject.ConfigProperty;
+import net.tfassbender.todo.storage.AtomicFiles;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.LocalDate;
@@ -24,6 +21,10 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.stream.Stream;
 
+/**
+ * File I/O for the todo files of one workspace directory. The caller decides which directory (see
+ * WorkspaceService.directoryOf); this service never reads todos.path itself.
+ */
 @ApplicationScoped
 public class TodoService {
 
@@ -32,19 +33,16 @@ public class TodoService {
   public static final String FILE_EXTENSION = ".todo";
   public static final String BACKUP_DIRECTORY = ".backup";
 
-  @ConfigProperty(name = "todos.path")
-  String todosPath;
-
   /**
    * Guards the read-compare-write sequence of a save, so two concurrent saves can't both pass the version check.
    */
   private final Object writeLock = new Object();
 
-  public List<TodoFileDto> listTodoFiles() throws IOException {
-    return listTodoFilenames().stream() //
+  public List<TodoFileDto> listTodoFiles(Path dir) throws IOException {
+    return listTodoFilenames(dir).stream() //
             .map(filename -> {
               try {
-                return readTodoFile(filename);
+                return readTodoFile(dir, filename);
               }
               catch (IOException e) {
                 throw new RuntimeException("Failed to read todo file: " + filename, e);
@@ -57,18 +55,16 @@ public class TodoService {
   /**
    * Lists the todo files without reading their content (content, icon and version stay null).
    */
-  public List<TodoFileDto> listTodoFilesWithoutContent() throws IOException {
-    return listTodoFilenames().stream().map(filename -> new TodoFileDto(filename, null)).toList();
+  public List<TodoFileDto> listTodoFilesWithoutContent(Path dir) throws IOException {
+    return listTodoFilenames(dir).stream().map(filename -> new TodoFileDto(filename, null)).toList();
   }
 
-  private List<String> listTodoFilenames() throws IOException {
-    Path path = todosDirectory();
-
-    if (!Files.exists(path) || !Files.isDirectory(path)) {
-      throw new IOException("Invalid todos path: " + path);
+  private List<String> listTodoFilenames(Path dir) throws IOException {
+    if (!Files.isDirectory(dir)) {
+      throw new IOException("Workspace directory not found");
     }
 
-    try (Stream<Path> files = Files.list(path)) {
+    try (Stream<Path> files = Files.list(dir)) {
       return files.filter(Files::isRegularFile) //
               .map(p -> p.getFileName().toString()) //
               .filter(name -> name.toLowerCase().endsWith(FILE_EXTENSION)) //
@@ -78,8 +74,8 @@ public class TodoService {
     }
   }
 
-  public TodoFileDto readTodoFile(String filename) throws IOException {
-    Path path = resolveTodoFile(filename);
+  public TodoFileDto readTodoFile(Path dir, String filename) throws IOException {
+    Path path = resolveTodoFile(dir, filename);
 
     if (!Files.exists(path) || !Files.isRegularFile(path)) {
       throw new IOException("File not found: " + filename);
@@ -93,11 +89,11 @@ public class TodoService {
   /**
    * Writes the file unconditionally (used to create new files).
    */
-  public void saveTodoFile(TodoFileDto todoFileDto) throws IOException {
+  public void saveTodoFile(Path dir, TodoFileDto todoFileDto) throws IOException {
     synchronized (writeLock) {
-      Path path = resolveTodoFile(todoFileDto.filename);
-      backupBeforeOverwrite(path);
-      writeAtomically(path, todoFileDto.content);
+      Path path = resolveTodoFile(dir, todoFileDto.filename);
+      backupBeforeOverwrite(dir, path);
+      AtomicFiles.writeString(path, todoFileDto.content);
       todoFileDto.version = computeVersion(todoFileDto.content);
     }
   }
@@ -108,48 +104,48 @@ public class TodoService {
    * @param expectedVersion the version the client based its edit on, or null to skip the conflict check
    * @throws VersionConflictException if the file on disk no longer has the expected version
    */
-  public TodoFileDto updateTodoFile(String filename, String content, String expectedVersion) throws IOException, VersionConflictException {
+  public TodoFileDto updateTodoFile(Path dir, String filename, String content, String expectedVersion) throws IOException, VersionConflictException {
     synchronized (writeLock) {
-      TodoFileDto current = readTodoFile(filename);
+      TodoFileDto current = readTodoFile(dir, filename);
       if (expectedVersion != null && !expectedVersion.equals(current.version)) {
         throw new VersionConflictException("The file " + filename + " was changed in the meantime (e.g. on another device).", current.version);
       }
 
       TodoFileDto updated = new TodoFileDto(filename, content);
       if (!content.equals(current.content)) {
-        Path path = resolveTodoFile(filename);
-        backupBeforeOverwrite(path);
-        writeAtomically(path, content);
+        Path path = resolveTodoFile(dir, filename);
+        backupBeforeOverwrite(dir, path);
+        AtomicFiles.writeString(path, content);
       }
       updated.version = computeVersion(content);
       return updated;
     }
   }
 
-  public boolean todoFileExists(String filename) {
-    Path path = resolveTodoFile(filename);
+  public boolean todoFileExists(Path dir, String filename) {
+    Path path = resolveTodoFile(dir, filename);
     return Files.exists(path) && Files.isRegularFile(path);
   }
 
   /**
-   * Resolves the path of a todo file and makes sure it is a plain file directly inside the todos directory.
+   * Resolves the path of a todo file and makes sure it is a plain file directly inside the workspace directory.
    *
    * @throws InvalidFilenameException if the filename is empty, contains path separators or control characters, or
-   *                                  would point outside the todos directory
+   *                                  would point outside the directory
    */
-  public Path resolveTodoFile(String filename) {
+  public Path resolveTodoFile(Path dir, String filename) {
     validateFilename(filename);
 
-    Path todosDir = todosDirectory();
+    Path workspaceDir = dir.toAbsolutePath().normalize();
     Path path;
     try {
-      path = todosDir.resolve(filename + FILE_EXTENSION).normalize();
+      path = workspaceDir.resolve(filename + FILE_EXTENSION).normalize();
     }
     catch (InvalidPathException e) {
       // e.g. characters that the file system doesn't allow, like '?' or ':' on Windows
       throw new InvalidFilenameException("Invalid filename: " + filename);
     }
-    if (!path.startsWith(todosDir) || !todosDir.equals(path.getParent())) {
+    if (!path.startsWith(workspaceDir) || !workspaceDir.equals(path.getParent())) {
       throw new InvalidFilenameException("Invalid filename: " + filename);
     }
     return path;
@@ -170,40 +166,16 @@ public class TodoService {
     }
   }
 
-  private Path todosDirectory() {
-    return Paths.get(todosPath).toAbsolutePath().normalize();
-  }
-
   /**
-   * Writes to a temporary file first and moves it over the target, so a crash can't leave a truncated file behind.
+   * Keeps the state of the file as it was before the first change of the day in .backup/yyyy-MM-dd/ of the
+   * workspace. Old backup directories are removed at startup by {@code TodoStartupInitializer}.
    */
-  private static void writeAtomically(Path path, String content) throws IOException {
-    // the temp file starts with a dot and doesn't end with .todo, so it never shows up in the file list
-    Path tempFile = Files.createTempFile(path.getParent(), "." + path.getFileName(), ".tmp");
-    try {
-      Files.writeString(tempFile, content);
-      try {
-        Files.move(tempFile, path, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-      }
-      catch (AtomicMoveNotSupportedException e) {
-        Files.move(tempFile, path, StandardCopyOption.REPLACE_EXISTING);
-      }
-    }
-    finally {
-      Files.deleteIfExists(tempFile);
-    }
-  }
-
-  /**
-   * Keeps the state of the file as it was before the first change of the day in .backup/yyyy-MM-dd/.
-   * Old backup directories are removed at startup by {@code TodoStartupInitializer}.
-   */
-  private void backupBeforeOverwrite(Path path) {
+  private void backupBeforeOverwrite(Path dir, Path path) {
     if (!Files.exists(path)) {
       return;
     }
 
-    Path backupFile = todosDirectory().resolve(BACKUP_DIRECTORY).resolve(LocalDate.now().toString()).resolve(path.getFileName());
+    Path backupFile = dir.resolve(BACKUP_DIRECTORY).resolve(LocalDate.now().toString()).resolve(path.getFileName());
     if (Files.exists(backupFile)) {
       return;
     }

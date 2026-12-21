@@ -26,6 +26,6 @@ public class TempTodosDirProfile implements QuarkusTestProfile {
 
   @Override
   public Map<String, String> getConfigOverrides() {
-    return Map.of("todos.path", TODOS_DIR.toString(), "todo.auth.password", "");
+    return Map.of("todos.path", TODOS_DIR.toString(), "todo.auth.mode", "none");
   }
 }

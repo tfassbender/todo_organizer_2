@@ -35,7 +35,14 @@ values are overridden by `build/quarkus-app/config/application.properties`
 - `todos.path` — directory holding the `.todo` files. Settings live in
   `<todos.path>/.settings/todo-settings.json`.
 - `application.version` — shown in the settings modal; bump it on release.
-- `todo.auth.password` — empty disables authentication entirely.
+- `todo.auth.mode` — `none` (no login, `todos.path` is the only workspace) or
+  `users` (email/password accounts). `todo.auth.password` is gone; it only logs a warning.
+- `todo.admin.email` — in `users` mode the account with this email is the admin.
+  The role is not stored but derived from this setting. The admin email can always
+  register, and the admin account takes over the files already in `todos.path`.
+- `todo.registration.enabled` — self-registration for everyone else in `users` mode.
+- `todo.session.idle-timeout` (default `14d`), `todo.session.cookie-secure`,
+  `todo.public-url` (links in mails), `quarkus.mailer.*` (SMTP; mocked in dev/test).
 - `todos.backup.days` — how long the daily backups in `<todos.path>/.backup/yyyy-MM-dd/`
   are kept (pruned at startup).
 
@@ -45,8 +52,22 @@ values are overridden by `build/quarkus-app/config/application.properties`
 
 - `rest/TodoResource` — the whole API under `/todos`: list, read, create,
   update (`PUT`, body is `text/plain`), open/close, reorder, version.
-- `rest/AuthenticationResource` + `AuthenticationFilter` — password in a cookie,
-  checked on every request unless `todo.auth.password` is blank.
+- `rest/AuthenticationResource` — `/auth/*`: status (public, tells the frontend the
+  mode), register, verify, resend-verification, login (cookie), token (Bearer, for
+  the app), logout, logout-all, forgot/reset/change-password, delete-account.
+  Everything but `status` is 404 in mode `none`.
+- `rest/AuthenticationFilter` — in mode `users`, resolves the session from the
+  `todo_session` cookie or `Authorization: Bearer` into the request-scoped
+  `auth/UserContext`; 401 except for the public auth paths and `/todos/version`.
+- `auth/` — `AccountService` (registration, verification, login, reset, deletion;
+  enumeration-safe answers), `UserStore`, `SessionService` (hashed tokens, sliding
+  expiry), `OneTimeTokenService`, `RateLimiter` (in memory), `MailService`.
+- `workspace/WorkspaceService` — maps a workspace id to its directory. Workspace
+  `default` is `todos.path` itself (the only one in mode `none`; in mode `users` the
+  admin's personal workspace). Others are `workspaces/<uuid>/`.
+- `storage/` — `AtomicFiles` and `JsonFiles`: every store writes temp file + move.
+- `/todos` works on `UserContext.getPersonalWorkspaceId()`; `TodoService` takes the
+  workspace directory as a parameter and never reads `todos.path`.
 - `service/TodoService` — file I/O. A todo's *filename* never carries the
   `.todo` extension anywhere in the API or the frontend; the service adds it.
   Every path goes through `resolveTodoFile()`, which rejects `/`, `\`, control
@@ -54,9 +75,10 @@ values are overridden by `build/quarkus-app/config/application.properties`
   `InvalidFilenameExceptionMapper`). Writes are atomic (temp file + move), and the
   first change of a file per day copies the old state into `.backup/`.
   `version` is a hash of the content, used for conflict detection.
-- `service/SettingsService` — caches `TodoSettingsDto` in memory, writes it back
-  on every mutation. Only persists which files are open and their order. All
-  access goes through its synchronized methods; it never hands out the list itself.
+- `service/SettingsService` — per-user settings (open files and their order), cached
+  and written back on every mutation. User id `null` = mode `none`
+  (`.settings/todo-settings.json`), otherwise `users/<id>/settings.json`.
+  Synchronized; never hands out its lists.
 - `analyzer/TodoFileAnalyzer` — classifies each line by prefix and picks the file
   icon (important > question > todo > done). Pure static utility, unit tested.
 - `startup/TodoStartupInitializer` — creates directories, drops opened files that
@@ -106,8 +128,10 @@ Styling for these lives in `editor_highlighting.css`; everything else is in
 - Errors go back as `ErrorResponseDto` with an `errorMessage` field; the frontend
   reads that field in `parseJsonResponse()` and shows the error modal.
 - Escape filenames in CSS selectors with `CSS.escape()` — they may contain spaces.
-- Tests: JUnit 5. `TodoFileAnalyzerTest` (unit) and `TodoResourceTest` (`@QuarkusTest`
-  with RestAssured, running against a temp directory via `TempTodosDirProfile`).
+- Tests: JUnit 5. `TodoFileAnalyzerTest` (unit), `TodoResourceTest` (mode `none`),
+  `UsersModeTest` and `RegistrationDisabledTest` (mode `users`, mails via
+  `MockMailbox`). Each `@QuarkusTest` runs against its own temp directory through
+  a test profile.
 
 ## Gotchas
 
