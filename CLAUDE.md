@@ -103,5 +103,23 @@ Styling for these lives in `editor_highlighting.css`; everything else is in
   no save button and `Ctrl-S` is deliberately a no-op.
 - The `PUT /todos/{filename}` response carries the recomputed icon — the frontend
   relies on that to refresh the sidebar icon.
-- `styles.css` currently has **no media queries and no viewport meta tag**; the
-  layout assumes a desktop-sized window.
+- Mobile layout: below 768 px (`@media (max-width: 768px)` in `styles.css` and
+  `editor_highlighting.css`) the sidebar becomes an overlay drawer opened via the
+  collapse/expand buttons. `@media (hover: none)` keeps the file close button
+  visible on touch screens. The prefix-toggle toolbar is on by default for touch
+  devices (`showTouchButtons` in `localStorage`).
+- Leaving the tab flushes the pending save; returning reloads the current file
+  (`visibilitychange` / `pageshow` in `file_handling.js`), because the file may
+  have been edited on another device. Saving is still last-write-wins.
+
+## Project documentation
+
+`doc/` holds working notes that are not code:
+
+- `doc/bugs-and-enhancements.md` — known bugs, risks and enhancement ideas
+  from the code analysis. Check items off or remove them when fixed.
+- `doc/user-management-and-android-plan.md` — the agreed concept for auth modes,
+  sessions, workspaces/sharing and the Android app, with implementation phases.
+- `doc/mockups/` — Android UI mockup screenshots: `android-b-text-editor.png`
+  is the main view, `android-c-hybrid.png` the optional view,
+  `android-a-list.png` a rejected variant kept for reference.
