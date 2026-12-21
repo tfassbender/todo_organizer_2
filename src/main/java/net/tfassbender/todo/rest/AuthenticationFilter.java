@@ -34,7 +34,7 @@ public class AuthenticationFilter implements ContainerRequestFilter {
   private static final Set<String> PUBLIC_PATHS = Set.of( //
           "/auth/status", "/auth/register", "/auth/verify", "/auth/resend-verification", //
           "/auth/login", "/auth/token", "/auth/forgot-password", "/auth/reset-password", //
-          "/todos/version");
+          "/api/v1/version");
 
   @ConfigProperty(name = "todo.auth.mode", defaultValue = "none")
   AuthMode authMode;

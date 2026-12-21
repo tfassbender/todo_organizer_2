@@ -6,9 +6,6 @@ import jakarta.enterprise.event.Observes;
 import jakarta.inject.Inject;
 import net.tfassbender.todo.auth.AuthMode;
 import net.tfassbender.todo.auth.SessionService;
-import net.tfassbender.todo.auth.UserStore;
-import net.tfassbender.todo.dto.UserAccountDto;
-import net.tfassbender.todo.service.SettingsService;
 import net.tfassbender.todo.service.TodoService;
 import net.tfassbender.todo.storage.AtomicFiles;
 import net.tfassbender.todo.workspace.WorkspaceService;
@@ -45,13 +42,7 @@ public class TodoStartupInitializer {
   java.util.Optional<String> adminEmail;
 
   @Inject
-  SettingsService settingsService;
-
-  @Inject
   WorkspaceService workspaceService;
-
-  @Inject
-  UserStore userStore;
 
   @Inject
   SessionService sessionService;
@@ -65,17 +56,11 @@ public class TodoStartupInitializer {
     if (legacyPassword.filter(p -> !p.isBlank()).isPresent()) {
       log.warn("todo.auth.password is no longer supported and is ignored. Use todo.auth.mode=users to require a login.");
     }
-    if (authMode == AuthMode.NONE) {
-      removeMissingOpenedFiles(null, WorkspaceService.DEFAULT_ID);
-    }
-    else {
+    if (authMode == AuthMode.USERS) {
       if (adminEmail.filter(e -> !e.isBlank()).isEmpty()) {
         log.warn("todo.admin.email is not set: there is no admin, and the todo files in {} belong to nobody", todosPath);
       }
       sessionService.removeExpiredSessions();
-      for (UserAccountDto account : userStore.all()) {
-        removeMissingOpenedFiles(account.id, account.personalWorkspaceId);
-      }
     }
 
     workspaceService.allWorkspaceDirectories().forEach(dir -> removeOldBackups(dir.resolve(TodoService.BACKUP_DIRECTORY)));
@@ -94,21 +79,6 @@ public class TodoStartupInitializer {
     catch (IOException e) {
       log.error("Failed to create directory: {}", e.getMessage());
     }
-  }
-
-  /**
-   * Drops opened files that no longer exist from the user's settings.
-   */
-  private void removeMissingOpenedFiles(String userId, String workspaceId) {
-    Path dir = workspaceService.directoryOf(workspaceId);
-    settingsService.removeOpenedFilesIf(userId, file -> {
-      Path filePath = dir.resolve(file + TodoService.FILE_EXTENSION);
-      boolean exists = Files.exists(filePath);
-      if (!exists) {
-        log.warn("Opened file does not exist: {} - removing it from the settings", filePath.toAbsolutePath());
-      }
-      return !exists;
-    });
   }
 
   /**

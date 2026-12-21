@@ -136,33 +136,175 @@ h1.list-title {
   cursor: pointer;
 
   position: relative;
-  padding-right: 24px; /* Space for close button */
+  padding-right: 28px; /* Space for the menu button */
 }
 
-#file-list .file-item:hover .file-close-button {
+#file-list .file-item:hover .file-menu-button,
+#file-list .file-item.selected .file-menu-button {
   display: inline;
 }
 
-.file-close-button {
+.file-menu-button {
   position: absolute;
-  right: 4px;
+  right: 2px;
   top: 50%;
   transform: translateY(-50%);
   background: none;
   border: none;
+  padding: 2px 8px;
   font-size: 14px;
   cursor: pointer;
   display: none;
   color: #999;
 }
 
-.file-close-button:hover {
-  color: #f44336;
+.file-menu-button:hover {
+  color: #fff;
 }
 
-#file-list .file-item span {
+#file-list .file-item .file-name {
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* hidden files, only listed in "Show hidden" mode */
+#file-list .file-item.is-hidden .file-name {
+  color: #888;
+  font-style: italic;
+}
+
+#file-list .file-icon.unknown {
+  opacity: 0.35;
+}
+
+.visibility-checkbox {
+  margin: 0 8px 0 0;
+  cursor: pointer;
+}
+
+/* ----- workspace groups ----- */
+
+.workspace-group + .workspace-group {
+  margin-top: 10px;
+}
+
+.workspace-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 4px 4px 4px;
+  border-top: 1px solid #444;
+  color: #8be9fd;
+  font-size: 0.9rem;
+  font-weight: bold;
+  cursor: pointer;
+  user-select: none;
+}
+
+.workspace-caret {
+  width: 10px;
+  color: #999;
+}
+
+.workspace-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workspace-badge {
+  color: #999;
+  font-size: 0.8rem;
+}
+
+.workspace-settings-button {
+  background: none;
+  border: none;
+  color: #999;
+  cursor: pointer;
+  padding: 2px 6px;
+}
+
+.workspace-settings-button:hover {
+  color: #fff;
+}
+
+.workspace-empty {
+  padding: 4px 8px 4px 24px;
+  color: #777;
+  font-size: 0.85rem;
+  font-style: italic;
+}
+
+/* ----- file menu ----- */
+
+.file-menu {
+  position: fixed;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  min-width: 160px;
+  padding: 4px 0;
+  background-color: #282a36;
+  border: 1px solid #44475a;
+  border-radius: 6px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.6);
+}
+
+.file-menu button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  background: none;
+  border: none;
+  color: #f8f8f2;
+  font-size: 0.95rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.file-menu button i {
+  width: 16px;
+  color: #bbb;
+}
+
+.file-menu button:hover {
+  background-color: #44475a;
+}
+
+.file-menu button.danger,
+.file-menu button.danger i {
+  color: #ff5555;
+}
+
+/* ----- viewer mode ----- */
+
+#read-only-banner {
+  padding: 6px 12px;
+  background-color: #44475a;
+  color: #f8f8f2;
+  font-size: 0.9rem;
+}
+
+body.read-only #editor-toolbar .editor-toolbar-btn {
+  display: none;
+}
+
+/* the "New Workspace" button only exists with user management */
+.users-only {
+  display: none;
+}
+
+body.auth-users .users-only {
+  display: inline-block;
+}
+
+.buttons-wrapper #show-hidden-button.active {
+  background-color: #50fa7b;
+  color: #1e1e1e;
 }
 
 #file-list .file-icon {
@@ -316,29 +458,131 @@ mark {
 
 
 
-.modal .file-list-scrollable {
+.modal h3 {
+  margin: 1em 0 0.5em 0;
+  font-size: 1rem;
+}
+
+.modal-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 10px;
+  font-size: 0.9rem;
+  color: #ccc;
+}
+
+.modal-field input[type="text"] {
+  margin-top: 0;
+}
+
+.modal input[type="email"],
+.modal select {
+  padding: 8px;
+  background-color: #44475a;
+  color: #f8f8f2;
+  border: none;
+  border-radius: 4px;
+  font-size: 0.95rem;
+}
+
+.modal-subsection {
+  margin-top: 6px;
+  padding-left: 10px;
+  border-left: 2px solid #44475a;
+}
+
+.modal-error {
+  min-height: 1em;
+  margin: 8px 0 0 0;
+  color: #ff5555;
+  font-size: 0.9rem;
+}
+
+.modal-error:empty {
+  display: none;
+}
+
+.modal-hint {
+  margin: 8px 0 0 0;
+  color: #999;
+  font-size: 0.8rem;
+}
+
+.modal button.danger {
+  background-color: #ff5555;
+  color: #fff;
+}
+
+.workspace-dialog {
+  width: 380px;
+}
+
+.workspace-name-row,
+.member-add {
+  display: flex;
+  gap: 6px;
+}
+
+.workspace-name-row input[type="text"] {
+  flex: 1;
+  margin-top: 0;
+}
+
+.member-add input[type="email"] {
+  flex: 1;
+  min-width: 0;
+}
+
+.workspace-name-row button,
+.member-add button {
+  padding: 6px 12px;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+#workspace-dialog-members {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
   max-height: 200px;
   overflow-y: auto;
-  margin: 1em 0;
+  margin-bottom: 10px;
 }
 
-#open-file-list div {
-  padding: 0.3em;
-  cursor: pointer;
-  overflow-x: hidden;
+.member-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.member-name {
+  flex: 1;
+  overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-#open-file-list div:not(:last-child) {
-  border-bottom: 1px solid #ccc;
+.member-role {
+  color: #aaa;
+  font-size: 0.9rem;
 }
 
-#open-file-list div:hover {
-  background-color: #668;
+.member-row select {
+  padding: 4px;
 }
 
-#open-file-list .selected {
-  background-color: #86a0b8;
+.member-row button.icon-only {
+  background: none;
+  border: none;
+  color: #ff5555;
+  cursor: pointer;
+  padding: 4px 6px;
+}
+
+.workspace-dialog-buttons {
+  flex-wrap: wrap;
 }
 
 
@@ -454,10 +698,10 @@ mark {
 
 
 
-/* Touch devices have no hover state, so the close button would never appear
-   and a file could not be closed at all. */
+/* Touch devices have no hover state, so the menu button would never appear
+   (a long press reorders the files instead of opening a context menu). */
 @media (hover: none) {
-  .file-close-button {
+  .file-menu-button {
     display: inline;
   }
 }
@@ -512,6 +756,10 @@ mark {
 
   .modal {
     width: min(90vw, 300px);
+  }
+
+  .modal.workspace-dialog {
+    width: min(92vw, 380px);
   }
 
   #search-results {

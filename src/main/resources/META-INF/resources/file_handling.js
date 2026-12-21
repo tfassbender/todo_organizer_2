@@ -1,5 +1,13 @@
-let currentFile = null;
-var openedFiles = [];
+// State of the workspaces and files, the sidebar, loading and saving.
+// A file is identified by its workspace id plus filename.
+
+let authMode = 'none';
+let currentUser = null;
+
+let workspaces = [];          // [{id, name, personal, role, members, hidden}] - personal first
+let filesByWorkspace = {};    // workspace id -> [{filename, content, icon, version, hidden}] in the user's order
+let currentFile = null;       // {workspaceId, filename, content, version, icon}
+let showHidden = false;       // "Show hidden" mode: list everything, with a visibility checkbox each
 
 // Saves run one after another, so each PUT carries the version returned by the previous one.
 // Loading a file also waits for it, so it never reads a state older than the last save.
@@ -9,61 +17,331 @@ let pendingSaves = Promise.resolve();
 // Then a reload must not replace the editor content, and an expired session must not redirect.
 let hasUnsavedChanges = false;
 
-function loadFileList() {
-  fetch('/todos/opened')
-    .then(parseJsonResponse)
-    .then(files => {
-      openedFiles = files; // Save for later search
-      const fileList = document.getElementById('file-list');
-      fileList.innerHTML = '';
+// --- helpers ---
 
-      files.forEach(file => {
-        const item = createFileItem(file);
-        fileList.appendChild(item);
-      });
-    })
-    .then(() => {
-        // If there's a current file, select it
-        if (openedFiles.length > 0) {
-            selectFile(openedFiles[0]);
-        }
-    })
-    .catch(err => {
-      console.warn("Error loading file list:", err);
-      showErrorModal("Failed to load file list: " + err.message);
-    });
-
-    initializeDragAndDrop();
+function workspaceUrl(workspaceId) {
+  return `/api/v1/workspaces/${encodeURIComponent(workspaceId)}`;
 }
 
-function selectFile(file) {
-  if (currentFile != null && file.filename === currentFile.filename) return;
+function todoUrl(workspaceId, filename) {
+  return `${workspaceUrl(workspaceId)}/todos/${encodeURIComponent(filename)}`;
+}
+
+function findWorkspace(workspaceId) {
+  return workspaces.find(ws => ws.id === workspaceId);
+}
+
+function canEdit(workspace) {
+  return workspace && (workspace.role === 'owner' || workspace.role === 'editor');
+}
+
+function findCachedFile(workspaceId, filename) {
+  return (filesByWorkspace[workspaceId] || []).find(f => f.filename === filename);
+}
+
+function isCurrentFile(workspaceId, filename) {
+  return currentFile && currentFile.workspaceId === workspaceId && currentFile.filename === filename;
+}
+
+function fileItemSelector(workspaceId, filename) {
+  return `.file-item[data-workspace="${CSS.escape(workspaceId)}"][data-filename="${CSS.escape(filename)}"]`;
+}
+
+// Files the user sees in the sidebar (not hidden, workspace not hidden) - the search works on these
+function visibleFiles() {
+  const result = [];
+  workspaces.filter(ws => !ws.hidden).forEach(ws => {
+    (filesByWorkspace[ws.id] || []).filter(f => !f.hidden).forEach(f => result.push({ workspace: ws, file: f }));
+  });
+  return result;
+}
+
+// --- loading ---
+
+// Loads all workspaces with their file lists and redraws the sidebar.
+// Hidden workspaces and hidden files are listed without content.
+async function loadWorkspaces(selectFirst = false) {
+  try {
+    workspaces = await fetch('/api/v1/workspaces').then(parseJsonResponse);
+    const lists = await Promise.all(workspaces.map(ws => {
+      const url = `${workspaceUrl(ws.id)}/todos${ws.hidden ? '?no-content' : ''}`;
+      return fetch(url).then(parseJsonResponse);
+    }));
+
+    filesByWorkspace = {};
+    workspaces.forEach((ws, i) => filesByWorkspace[ws.id] = lists[i]);
+    renderSidebar();
+
+    if (currentFile && !findCachedFile(currentFile.workspaceId, currentFile.filename)) {
+      // the current file was moved or deleted by someone else
+      showErrorModal(`"${currentFile.filename}" was moved or deleted in the meantime.`);
+      clearEditor();
+    }
+
+    if (selectFirst && !currentFile) {
+      const first = visibleFiles()[0];
+      if (first) {
+        selectFile(first.workspace.id, first.file.filename);
+      }
+    }
+  } catch (err) {
+    console.warn("Error loading the workspaces:", err);
+    showErrorModal("Failed to load the file list: " + err.message);
+  }
+}
+
+// --- sidebar ---
+
+function renderSidebar() {
+  const fileList = document.getElementById('file-list');
+  fileList.innerHTML = '';
+  const collapsed = collapsedWorkspaces();
+
+  workspaces.forEach(ws => {
+    if (ws.hidden && !showHidden) return;
+
+    const group = document.createElement('div');
+    group.className = 'workspace-group';
+    group.dataset.workspace = ws.id;
+    if (!ws.personal) {
+      group.appendChild(createWorkspaceHeader(ws, collapsed.includes(ws.id)));
+    }
+
+    const list = document.createElement('div');
+    list.className = 'workspace-files';
+    list.dataset.workspace = ws.id;
+    if (!ws.personal && collapsed.includes(ws.id)) {
+      list.classList.add('hidden');
+    }
+
+    (filesByWorkspace[ws.id] || [])
+      .filter(file => showHidden || !file.hidden)
+      .forEach(file => list.appendChild(createFileItem(ws, file)));
+
+    if (!ws.personal && list.children.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'workspace-empty';
+      empty.textContent = showHidden || (filesByWorkspace[ws.id] || []).length === 0 ? 'No files yet' : 'All files hidden';
+      list.appendChild(empty);
+    }
+
+    group.appendChild(list);
+    fileList.appendChild(group);
+    if (!showHidden) {
+      initializeDragAndDrop(list, ws.id);
+    }
+  });
+
+  markSelectedFile();
+}
+
+function createWorkspaceHeader(ws, isCollapsed) {
+  const header = document.createElement('div');
+  header.className = 'workspace-header';
+
+  if (showHidden) {
+    header.appendChild(createVisibilityCheckbox(!ws.hidden, `Show the workspace "${ws.name}"`,
+      checked => setWorkspaceHidden(ws, !checked)));
+  }
+
+  const caret = document.createElement('i');
+  caret.className = `fas ${isCollapsed ? 'fa-caret-right' : 'fa-caret-down'} workspace-caret`;
+  header.appendChild(caret);
+
+  const name = document.createElement('span');
+  name.className = 'workspace-name';
+  name.textContent = ws.name;
+  header.appendChild(name);
+
+  if (ws.role === 'viewer') {
+    const viewer = document.createElement('i');
+    viewer.className = 'fas fa-eye workspace-badge';
+    viewer.title = 'You can only view this workspace';
+    header.appendChild(viewer);
+  }
+
+  const settings = document.createElement('button');
+  settings.className = 'workspace-settings-button';
+  settings.title = ws.role === 'owner' ? 'Workspace settings' : 'Workspace members';
+  settings.innerHTML = '<i class="fas fa-cog"></i>';
+  settings.addEventListener('click', event => {
+    event.stopPropagation();
+    showWorkspaceDialog(ws.id);
+  });
+  header.appendChild(settings);
+
+  header.addEventListener('click', () => toggleWorkspaceCollapsed(ws.id));
+  return header;
+}
+
+function createFileItem(ws, file) {
+  const item = document.createElement('div');
+  item.className = 'file-item';
+  if (file.hidden) item.classList.add('is-hidden');
+  item.dataset.workspace = ws.id;
+  item.dataset.filename = file.filename;
+
+  if (showHidden) {
+    item.appendChild(createVisibilityCheckbox(!file.hidden, `Show "${file.filename}"`,
+      checked => setFileHidden(ws.id, file.filename, !checked)));
+  }
+
+  const icon = document.createElement('img');
+  icon.src = `/icons/${file.icon || 'icon_todo_small.png'}`;
+  icon.alt = '';
+  icon.className = 'file-icon';
+  if (!file.icon) icon.classList.add('unknown');
+  item.appendChild(icon);
+
+  const text = document.createElement('span');
+  text.className = 'file-name';
+  text.textContent = file.filename;
+  item.appendChild(text);
+
+  const menuButton = document.createElement('button');
+  menuButton.className = 'file-menu-button';
+  menuButton.title = 'File actions';
+  menuButton.innerHTML = '<i class="fas fa-ellipsis-vertical"></i>';
+  menuButton.addEventListener('click', event => {
+    event.stopPropagation();
+    openFileMenu(ws.id, file.filename, menuButton);
+  });
+  item.appendChild(menuButton);
+
+  item.addEventListener('click', () => selectFile(ws.id, file.filename));
+  item.addEventListener('contextmenu', event => {
+    event.preventDefault();
+    openFileMenu(ws.id, file.filename, item, event.clientX, event.clientY);
+  });
+  return item;
+}
+
+function createVisibilityCheckbox(checked, title, onChange) {
+  const checkbox = document.createElement('input');
+  checkbox.type = 'checkbox';
+  checkbox.className = 'visibility-checkbox';
+  checkbox.checked = checked;
+  checkbox.title = title;
+  checkbox.addEventListener('click', event => event.stopPropagation());
+  checkbox.addEventListener('change', () => onChange(checkbox.checked));
+  return checkbox;
+}
+
+function markSelectedFile() {
+  document.querySelectorAll('.file-item').forEach(el => el.classList.remove('selected'));
+  if (currentFile) {
+    document.querySelector(fileItemSelector(currentFile.workspaceId, currentFile.filename))?.classList.add('selected');
+  }
+}
+
+function collapsedWorkspaces() {
+  try {
+    return JSON.parse(localStorage.getItem('collapsedWorkspaces')) || [];
+  } catch {
+    return [];
+  }
+}
+
+function toggleWorkspaceCollapsed(workspaceId) {
+  const collapsed = collapsedWorkspaces();
+  const index = collapsed.indexOf(workspaceId);
+  if (index >= 0) collapsed.splice(index, 1); else collapsed.push(workspaceId);
+  localStorage.setItem('collapsedWorkspaces', JSON.stringify(collapsed));
+  renderSidebar();
+}
+
+function toggleShowHidden() {
+  showHidden = !showHidden;
+  const button = document.getElementById('show-hidden-button');
+  button.classList.toggle('active', showHidden);
+  button.innerHTML = showHidden
+    ? '<i class="fas fa-eye-slash"></i> Done'
+    : '<i class="fas fa-eye"></i> Show hidden';
+  // hidden workspaces were loaded without content - load it now that they may become visible
+  loadWorkspaces();
+}
+
+// Drag-and-drop reorders files within one workspace group only. Moving between workspaces goes
+// through "Move to...", so files are never shared by accident.
+function initializeDragAndDrop(list, workspaceId) {
+  new Sortable(list, {
+    animation: 150,
+    ghostClass: 'drag-ghost',
+    filter: '.workspace-empty',
+    // Without a delay every attempt to scroll the file list on a touch screen
+    // starts a drag instead. Long press to reorder, short touch to scroll.
+    delay: 300,
+    delayOnTouchOnly: true,
+    touchStartThreshold: 5,
+    onEnd: () => {
+      const visibleOrder = Array.from(list.children).map(item => item.dataset.filename).filter(Boolean);
+      // keep the hidden files' positions after the visible ones
+      const hidden = (filesByWorkspace[workspaceId] || []).filter(f => f.hidden).map(f => f.filename);
+      const order = visibleOrder.concat(hidden);
+
+      const byName = Object.fromEntries((filesByWorkspace[workspaceId] || []).map(f => [f.filename, f]));
+      filesByWorkspace[workspaceId] = order.map(name => byName[name]).filter(Boolean);
+      saveFileOrder(workspaceId, order);
+    }
+  });
+}
+
+function saveFileOrder(workspaceId, filenames) {
+  fetch('/api/v1/settings/order', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ workspaceId, filenames })
+  })
+  .then(parseJsonResponse)
+  .catch(err => {
+    console.error("Failed to save the file order:", err);
+    showErrorModal("Failed to update the file order: " + err.message);
+  });
+}
+
+function setFileHidden(workspaceId, filename, hidden) {
+  return putHidden({ workspaceId, filename, hidden })
+    .then(() => loadWorkspaces());
+}
+
+function setWorkspaceHidden(ws, hidden) {
+  return putHidden({ workspaceId: ws.id, filename: null, hidden })
+    .then(() => loadWorkspaces());
+}
+
+function putHidden(body) {
+  return fetch('/api/v1/settings/hidden', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  })
+  .then(parseJsonResponse)
+  .catch(err => {
+    console.error("Failed to change the visibility:", err);
+    showErrorModal("Failed to change the visibility: " + err.message);
+  });
+}
+
+// --- editor ---
+
+function selectFile(workspaceId, filename) {
+  if (isCurrentFile(workspaceId, filename)) return;
 
   // Save what was typed in the previous file before its content is replaced
   debouncedSave.flush();
 
   pendingSaves
-    .then(() => fetch(`/todos/${encodeURIComponent(file.filename)}`))
+    .then(() => fetch(todoUrl(workspaceId, filename)))
     .then(parseJsonResponse)
     .then(dto => {
-      currentFile = dto;
+      currentFile = { ...dto, workspaceId };
+      updateCachedFile(workspaceId, dto);
+      markSelectedFile();
 
-      // Update selection UI
-      document.querySelectorAll('.file-item').forEach(el => el.classList.remove('selected'));
-      const selectedElement = document.querySelector(`.file-item[data-filename="${CSS.escape(dto.filename)}"]`);
-      if (selectedElement) {
-        selectedElement.classList.add('selected');
-      }
-
-      // Update editor content and file title
       editor.setValue(dto.content);
       hasUnsavedChanges = false;
+      applyEditPermission();
       addHighlighting();
-
-      const titleEl = document.querySelector('.file-title');
-      if (titleEl) {
-        titleEl.textContent = dto.filename;
-      }
 
       // Set focus to editor (end of first line)
       editor.focus();
@@ -75,38 +353,27 @@ function selectFile(file) {
     });
 }
 
-function closeFile(filename, element) {
-  debouncedSave.flush();
-
-  fetch(`/todos/opened/${encodeURIComponent(filename)}`, {
-    method: "DELETE"
-  })
-  .then(res => {
-    if (!res.ok) throw new Error("Failed to close file");
-
-    // Remove from openedFiles list
-    const index = openedFiles.findIndex(f => f.filename === filename);
-    if (index !== -1) openedFiles.splice(index, 1);
-
-    // Remove element from DOM
-    element.remove();
-
-    // If currentFile is the one we closed, reset editor
-    if (currentFile && currentFile.filename === filename) {
-      currentFile = null;
-      editor.setValue("");
-      hasUnsavedChanges = false;
-    }
-  })
-  .catch(err => {
-    console.error("Error closing file:", err);
-    showErrorModal("Failed to close file: " + err.message);
-  });
+function clearEditor() {
+  currentFile = null;
+  editor.setValue("");
+  hasUnsavedChanges = false;
+  applyEditPermission();
+  markSelectedFile();
 }
 
+// Viewers get a read-only editor without the prefix buttons
+function applyEditPermission() {
+  const workspace = currentFile ? findWorkspace(currentFile.workspaceId) : null;
+  const readOnly = currentFile != null && !canEdit(workspace);
+  editor.setOption('readOnly', readOnly);
+  document.body.classList.toggle('read-only', readOnly);
+  document.getElementById('read-only-banner').classList.toggle('hidden', !readOnly);
+}
+
+// --- saving ---
 
 function sendContentToBackend(content) {
-  if (!currentFile) return;
+  if (!currentFile || !canEdit(findWorkspace(currentFile.workspaceId))) return;
 
   // Keep a reference: the user may switch to another file before this save runs
   const file = currentFile;
@@ -119,27 +386,38 @@ function saveFile(file, content, overwrite = false) {
     headers['If-Match'] = `"${file.version}"`;
   }
 
-  return fetch(`/todos/${encodeURIComponent(file.filename)}`, {
+  return fetch(todoUrl(file.workspaceId, file.filename), {
     method: 'PUT',
     headers: headers,
     body: content
   })
   .then(parseJsonResponse)
   .then(dto => {
-    updateFileIcon(dto);
-    updateCachedContent(dto.filename, content);
+    updateFileIcon(file.workspaceId, dto);
     file.content = content;
     file.version = dto.version;
+    updateCachedFile(file.workspaceId, { ...dto, content });
     if (currentFile === file && editor.getValue() === content) {
       hasUnsavedChanges = false;
     }
   })
   .catch(err => {
-    if (err.response && err.response.status === 409) {
+    const status = err.response && err.response.status;
+    if (status === 409) {
       return resolveConflict(file, content);
     }
-    if (err.response && err.response.status === 401) {
+    if (status === 401) {
       return; // handled in parseJsonResponse
+    }
+    if (status === 404) {
+      showErrorModal(`"${file.filename}" was moved or deleted in the meantime, so your changes can't be saved. ` +
+        "Copy them from the editor before you open another file.");
+      if (currentFile === file) {
+        currentFile = null; // stop saving, keep the text in the editor
+        markSelectedFile();
+      }
+      loadWorkspaces();
+      return;
     }
     console.log("Error saving file:", err);
     showErrorModal("Failed to save changes: " + err.message);
@@ -153,13 +431,13 @@ function resolveConflict(file, content) {
       return saveFile(file, content, true);
     }
     // Load the version from the server; only replace the editor if that file is still shown
-    return fetch(`/todos/${encodeURIComponent(file.filename)}`)
+    return fetch(todoUrl(file.workspaceId, file.filename))
       .then(parseJsonResponse)
       .then(dto => {
         file.content = dto.content;
         file.version = dto.version;
-        updateFileIcon(dto);
-        updateCachedContent(dto.filename, dto.content);
+        updateFileIcon(file.workspaceId, dto);
+        updateCachedFile(file.workspaceId, dto);
         if (currentFile === file) {
           debouncedSave.cancel();
           replaceEditorContentKeepingPosition(dto.content);
@@ -173,18 +451,22 @@ function resolveConflict(file, content) {
   });
 }
 
-function updateFileIcon(dto) {
-  const fileItem = document.querySelector(`.file-item[data-filename="${CSS.escape(dto.filename)}"]`);
+function updateFileIcon(workspaceId, dto) {
+  const fileItem = document.querySelector(fileItemSelector(workspaceId, dto.filename));
   if (fileItem && dto.icon) {
-    fileItem.querySelector('.file-icon').src = "icons/" + dto.icon;
+    const icon = fileItem.querySelector('.file-icon');
+    icon.src = "/icons/" + dto.icon;
+    icon.classList.remove('unknown');
   }
 }
 
-// Keep the openedFiles cache in sync, the search works on it
-function updateCachedContent(filename, content) {
-  const cachedFile = openedFiles.find(f => f.filename === filename);
-  if (cachedFile) {
-    cachedFile.content = content;
+// Keep the cached file list in sync, the search works on it
+function updateCachedFile(workspaceId, dto) {
+  const cached = findCachedFile(workspaceId, dto.filename);
+  if (cached) {
+    cached.content = dto.content;
+    cached.icon = dto.icon || cached.icon;
+    cached.version = dto.version;
   }
 }
 
@@ -203,14 +485,14 @@ function reloadCurrentFile() {
   const generation = editor.changeGeneration();
 
   pendingSaves
-    .then(() => fetch(`/todos/${encodeURIComponent(file.filename)}`))
+    .then(() => fetch(todoUrl(file.workspaceId, file.filename)))
     .then(parseJsonResponse)
     .then(dto => {
       // The user switched files or already typed while the request was running - don't overwrite that
       if (currentFile !== file || !editor.isClean(generation)) return;
 
-      updateFileIcon(dto);
-      updateCachedContent(dto.filename, dto.content);
+      updateFileIcon(file.workspaceId, dto);
+      updateCachedFile(file.workspaceId, dto);
       currentFile.content = dto.content;
       currentFile.version = dto.version;
 
@@ -219,6 +501,9 @@ function reloadCurrentFile() {
       }
     })
     .catch(err => {
+      if (err.response && err.response.status === 404) {
+        return; // moved or deleted - loadWorkspaces() reports it
+      }
       console.log("Error reloading file:", err);
       showErrorModal("Failed to reload file: " + err.message);
     });
@@ -236,41 +521,10 @@ function replaceEditorContentKeepingPosition(content) {
   editor.scrollTo(scrollInfo.left, scrollInfo.top);
 }
 
-function initializeDragAndDrop() {
-  const fileList = document.getElementById('file-list');
-  new Sortable(fileList, {
-    animation: 150,
-    ghostClass: 'drag-ghost',
-    // Without a delay every attempt to scroll the file list on a touch screen
-    // starts a drag instead. Long press to reorder, short touch to scroll.
-    delay: 300,
-    delayOnTouchOnly: true,
-    touchStartThreshold: 5,
-    onEnd: (evt) => {
-      // Grab the new order from the DOM
-      const newOrder = Array.from(fileList.children)
-        .map(item => item.dataset.filename)
-        .filter(Boolean);
-
-      // Send to backend
-      sendNewOrderToBackend(newOrder);
-    }
-  });
-}
-
-function sendNewOrderToBackend(order) {
-  fetch('/todos/order', {
-    method: 'PUT',
-    headers: {
-      'Content-Type': 'application/json'
-    },
-    body: JSON.stringify(order) // Array of filenames in new order
-  })
-  .then(parseJsonResponse)
-  .catch(err => {
-    console.error("Failed to send new file order to backend:", err);
-    showErrorModal("Failed to update file order: " + err.message);
-  });
+// Waits until everything typed so far is saved (before renaming, moving or logging out)
+async function flushSaves() {
+  debouncedSave.flush();
+  await pendingSaves;
 }
 
 async function parseJsonResponse(res) {
@@ -297,7 +551,6 @@ async function parseJsonResponse(res) {
   }
 }
 
-
 // The session is gone (logged out elsewhere or expired). Without unsaved changes go to the login page.
 // With unsaved changes stay here, so they aren't lost, and let the user log in in a new tab.
 function handleUnauthorized() {
@@ -312,6 +565,10 @@ function handleUnauthorized() {
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') {
     reloadCurrentFile();
+    // other members may have added, moved or deleted files
+    if (!hasUnsavedChanges) {
+      loadWorkspaces();
+    }
   } else {
     // Mobile browsers may freeze a hidden tab before the debounce timer fires
     debouncedSave.flush();
@@ -329,14 +586,17 @@ window.addEventListener('pageshow', event => {
 fetch('/auth/status')
   .then(res => res.json())
   .then(status => {
-    if (status.authMode === 'users') {
+    authMode = status.authMode;
+    if (authMode === 'users') {
       if (!status.user) {
         location.replace('/login.html');
         return;
       }
+      currentUser = status.user;
       showAccount(status.user);
     }
-    loadFileList();
+    document.body.classList.toggle('auth-users', authMode === 'users');
+    loadWorkspaces(true);
   })
   .catch(err => {
     console.error("Failed to load the auth status:", err);

@@ -36,8 +36,11 @@
             <button id="new-file-button" class="icon-button">
                 <i class="fas fa-plus"></i> New File
             </button>
-            <button id="open-file-button" class="icon-button">
-                <i class="fas fa-folder-open"></i> Open File
+            <button id="show-hidden-button" class="icon-button" title="Show hidden files and workspaces, to show them again">
+                <i class="fas fa-eye"></i> Show hidden
+            </button>
+            <button id="new-workspace-button" class="icon-button users-only" title="A workspace to share files with others">
+                <i class="fas fa-users"></i> New Workspace
             </button>
         </div>
 
@@ -81,6 +84,10 @@
             </button>
         </div>
 
+        <div id="read-only-banner" class="hidden">
+            <i class="fas fa-eye"></i> You can only view this file
+        </div>
+
         <div id="editor-wrapper">
             <label for="editor"></label>
             <textarea id="editor"></textarea>
@@ -93,6 +100,9 @@
         <h2>Create New TODO File</h2>
         <label for="new-filename-input"></label>
         <input type="text" id="new-filename-input" placeholder="Enter filename"/>
+        <label id="new-file-workspace-row" class="modal-field hidden">In workspace
+            <select id="new-file-workspace"></select>
+        </label>
         <div class="modal-buttons">
             <button id="create-file-btn">Create</button>
             <button id="cancel-modal-btn">Cancel</button>
@@ -100,13 +110,85 @@
     </div>
 </div>
 
-<div id="open-file-modal" class="modal-overlay hidden">
+<div id="file-dialog-overlay" class="modal-overlay hidden">
     <div class="modal">
-        <h2>Open TODO File</h2>
-        <div id="open-file-list" class="file-list-scrollable"></div>
-        <div class="modal-buttons">
-            <button id="confirm-open-btn">Open</button>
-            <button id="cancel-open-btn">Cancel</button>
+        <h2 id="file-dialog-title">Rename File</h2>
+        <form id="file-dialog-form">
+            <label class="modal-field">Name
+                <input type="text" id="file-dialog-name" required/>
+            </label>
+            <label id="file-dialog-workspace-row" class="modal-field">Workspace
+                <select id="file-dialog-workspace"></select>
+            </label>
+            <div id="file-dialog-new-workspace" class="modal-subsection hidden">
+                <label class="modal-field">Name of the new workspace
+                    <input type="text" id="file-dialog-new-workspace-name"/>
+                </label>
+                <label class="modal-field">Share with (email, optional)
+                    <input type="email" id="file-dialog-member-email" placeholder="exact email address"/>
+                </label>
+                <label class="modal-field">as
+                    <select id="file-dialog-member-role">
+                        <option value="editor">editor (can edit)</option>
+                        <option value="viewer">viewer (read only)</option>
+                        <option value="owner">owner (can also manage members)</option>
+                    </select>
+                </label>
+            </div>
+            <p id="file-dialog-error" class="modal-error"></p>
+            <div class="modal-buttons">
+                <button type="submit" id="file-dialog-submit">Rename</button>
+                <button type="button" id="file-dialog-cancel">Cancel</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div id="new-workspace-overlay" class="modal-overlay hidden">
+    <div class="modal">
+        <h2>New Workspace</h2>
+        <form id="new-workspace-form">
+            <input type="text" id="new-workspace-name" placeholder="Name, e.g. Household" maxlength="100" required/>
+            <p class="modal-hint">Then add the people to share it with. Move files into it with "Move to…".</p>
+            <p id="new-workspace-error" class="modal-error"></p>
+            <div class="modal-buttons">
+                <button type="submit">Create</button>
+                <button type="button" id="new-workspace-cancel">Cancel</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div id="workspace-dialog-overlay" class="modal-overlay hidden">
+    <div class="modal workspace-dialog">
+        <h2>Workspace</h2>
+        <div class="workspace-name-row">
+            <input type="text" id="workspace-dialog-name" maxlength="100" aria-label="Workspace name"/>
+            <button id="workspace-dialog-rename">Rename</button>
+        </div>
+
+        <h3>Members</h3>
+        <div id="workspace-dialog-members"></div>
+
+        <form id="workspace-dialog-add-form">
+            <div id="workspace-dialog-add" class="member-add">
+                <input type="email" id="workspace-dialog-email" placeholder="Add by exact email address"/>
+                <select id="workspace-dialog-role" aria-label="Role of the new member">
+                    <option value="editor">editor</option>
+                    <option value="viewer">viewer</option>
+                    <option value="owner">owner</option>
+                </select>
+                <button type="submit">Add</button>
+            </div>
+        </form>
+        <p class="modal-hint">Owners manage members, editors change files, viewers only read.</p>
+        <p id="workspace-dialog-error" class="modal-error"></p>
+
+        <div class="modal-buttons workspace-dialog-buttons">
+            <button id="workspace-dialog-hide">Hide from sidebar</button>
+            <button id="workspace-dialog-leave">Leave</button>
+            <button id="workspace-dialog-delete" class="danger">Delete</button>
+            <button id="workspace-dialog-close">Close</button>
         </div>
     </div>
 </div>
@@ -215,6 +297,7 @@
 <!-- Custom JS -->
 <script src="code_mirror_editor.js"></script>
 <script src="file_handling.js"></script>
+<script src="file_actions.js"></script>
 <script src="functions.js"></script>
 <script src="search.js"></script>
 

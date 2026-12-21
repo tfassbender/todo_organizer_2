@@ -1,6 +1,6 @@
 # Plan: User Management, Sharing and Android App
 
-Status: phases 1 to 3 implemented (2026-12-21); next is phase 4 (sharing).
+Status: phases 1 to 4 implemented (2026-12-21); next is phase 5 (OpenAPI).
 Related: [bugs-and-enhancements.md](bugs-and-enhancements.md), mockups in [mockups/](mockups/).
 
 ## Goals
@@ -184,6 +184,8 @@ the design is simpler, and a single server gains nothing from statelessness.
    settings modal, expired sessions keep unsaved edits, deployment with
    cloudflared in [deployment.md](deployment.md))*
 4. **Sharing:** workspaces, members, roles, visibility, copy/move, conflict handling in the UI.
+   *(done; the API moved to `/api/v1` in this step and the old `/todos` endpoints
+   were removed, so phase 5 only adds OpenAPI)*
 5. **API cleanup:** `/api/v1` and OpenAPI.
 6. **Android MVP:** login, file list, editor view, hybrid view, view setting.
 7. **Later:** offline mode, 3-way merge, trash/history, Android widgets.

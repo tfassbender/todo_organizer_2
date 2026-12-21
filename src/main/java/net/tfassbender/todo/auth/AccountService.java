@@ -193,13 +193,20 @@ public class AccountService {
 
     for (WorkspaceDto ws : workspaceService.workspacesOf(account.id)) {
       boolean owner = ws.members.stream().anyMatch(m -> m.userId.equals(account.id) && WorkspaceDto.ROLE_OWNER.equals(m.role));
-      if (owner) {
+      boolean otherOwner = ws.members.stream().anyMatch(m -> !m.userId.equals(account.id) && WorkspaceDto.ROLE_OWNER.equals(m.role));
+      if (owner && !otherOwner) {
+        // the workspace goes with its only owner; the members lose access
         try {
           workspaceService.deleteWorkspace(ws.id);
         }
         catch (IOException e) {
           throw new ApiException(Response.Status.INTERNAL_SERVER_ERROR, "Failed to delete workspace: " + e.getMessage());
         }
+        settingsService.removeWorkspace(ws.members.stream().map(m -> m.userId).filter(id -> !id.equals(account.id)).toList(), ws.id);
+      }
+      else {
+        // another owner keeps the workspace
+        workspaceService.removeMember(ws.id, account.id);
       }
     }
 

@@ -11,8 +11,10 @@ import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -78,7 +80,7 @@ public class TodoService {
     Path path = resolveTodoFile(dir, filename);
 
     if (!Files.exists(path) || !Files.isRegularFile(path)) {
-      throw new IOException("File not found: " + filename);
+      throw new NoSuchFileException(filename);
     }
 
     TodoFileDto dto = new TodoFileDto(filename, Files.readString(path));
@@ -119,6 +121,54 @@ public class TodoService {
       }
       updated.version = computeVersion(content);
       return updated;
+    }
+  }
+
+  /**
+   * Deletes a file. Its last state stays in today's backup.
+   */
+  public void deleteTodoFile(Path dir, String filename) throws IOException {
+    synchronized (writeLock) {
+      Path path = resolveTodoFile(dir, filename);
+      if (!Files.isRegularFile(path)) {
+        throw new NoSuchFileException(filename);
+      }
+      backupBeforeOverwrite(dir, path);
+      Files.delete(path);
+    }
+  }
+
+  /**
+   * Copies or moves a file, within a workspace (copy under a new name / rename) or into another one.
+   *
+   * @throws NoSuchFileException        if the source doesn't exist
+   * @throws FileAlreadyExistsException if the target name is taken
+   */
+  public TodoFileDto transferTodoFile(Path sourceDir, String sourceName, Path targetDir, String targetName, boolean move) throws IOException {
+    synchronized (writeLock) {
+      Path source = resolveTodoFile(sourceDir, sourceName);
+      Path target = resolveTodoFile(targetDir, targetName);
+      if (!Files.isRegularFile(source)) {
+        throw new NoSuchFileException(sourceName);
+      }
+      // a rename that only changes the case is the same file on Windows and macOS - that's allowed
+      if (Files.exists(target) && !(move && Files.isSameFile(source, target))) {
+        throw new FileAlreadyExistsException(targetName);
+      }
+
+      if (move && Files.exists(target)) {
+        // only the case changes: Files.move would do nothing on Windows, so go through a temporary name
+        Path temp = targetDir.resolve("." + target.getFileName() + ".rename.tmp");
+        Files.move(source, temp);
+        Files.move(temp, target);
+      }
+      else if (move) {
+        Files.move(source, target);
+      }
+      else {
+        Files.copy(source, target);
+      }
+      return readTodoFile(targetDir, targetName);
     }
   }
 

@@ -20,7 +20,8 @@ function searchTodos() {
 
   const results = [];
 
-  openedFiles.forEach(file => {
+  // every file the sidebar shows, in all workspaces
+  visibleFiles().forEach(({ workspace, file }) => {
     if (!file.content) return;
 
     const lines = file.content.split('\n');
@@ -33,6 +34,9 @@ function searchTodos() {
           const croppedLine = (start > 0 ? '…' : '') + line.substring(start, end) + (end < line.length ? '…' : '');
 
           results.push({
+            workspaceId: workspace.id,
+            // files of shared workspaces are shown as "workspace / file"
+            label: workspace.personal ? file.filename : `${workspace.name} / ${file.filename}`,
             filename: file.filename,
             lineNumber: index + 1,
             line: croppedLine
@@ -54,14 +58,13 @@ function searchTodos() {
 
     // Built from DOM nodes, never innerHTML: the todo text and filename may contain HTML
     const filenameEl = document.createElement('strong');
-    filenameEl.textContent = result.filename;
+    filenameEl.textContent = result.label;
     item.appendChild(filenameEl);
     item.appendChild(document.createTextNode(` (line ${result.lineNumber}): `));
     appendHighlightedText(item, result.line, query);
 
     item.addEventListener('click', () => {
-      const file = openedFiles.find(f => f.filename === result.filename);
-      if (file) selectFile(file);
+      selectFile(result.workspaceId, result.filename);
     });
     resultContainer.appendChild(item);
   });

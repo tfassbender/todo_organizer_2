@@ -1,0 +1,248 @@
+package net.tfassbender.todo.rest;
+
+import jakarta.inject.Inject;
+import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.DELETE;
+import jakarta.ws.rs.GET;
+import jakarta.ws.rs.HeaderParam;
+import jakarta.ws.rs.POST;
+import jakarta.ws.rs.PUT;
+import jakarta.ws.rs.Path;
+import jakarta.ws.rs.PathParam;
+import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.core.Context;
+import jakarta.ws.rs.core.HttpHeaders;
+import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.Response;
+import jakarta.ws.rs.core.UriInfo;
+import net.tfassbender.todo.analyzer.TodoFileAnalyzer;
+import net.tfassbender.todo.auth.UserContext;
+import net.tfassbender.todo.dto.TodoFileDto;
+import net.tfassbender.todo.dto.WorkspaceDto;
+import net.tfassbender.todo.dto.WorkspaceRequests;
+import net.tfassbender.todo.exception.ApiException;
+import net.tfassbender.todo.exception.VersionConflictException;
+import net.tfassbender.todo.service.SettingsService;
+import net.tfassbender.todo.service.TodoService;
+import net.tfassbender.todo.workspace.WorkspaceAccess;
+
+import java.io.IOException;
+import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.NoSuchFileException;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+/**
+ * The todo files of a workspace. Viewers can read, editors and owners can also change files.
+ */
+@Path("/api/v1/workspaces/{ws}/todos")
+@Produces(MediaType.APPLICATION_JSON)
+@Consumes(MediaType.APPLICATION_JSON)
+public class WorkspaceTodoResource {
+
+  private static final String MOVED_OR_DELETED = "The file was moved or deleted in the meantime";
+
+  @Inject
+  TodoService todoService;
+
+  @Inject
+  SettingsService settingsService;
+
+  @Inject
+  WorkspaceAccess workspaceAccess;
+
+  @Inject
+  UserContext userContext;
+
+  /**
+   * All files of the workspace in the user's order, with their hidden flag. Hidden files come without content, so
+   * listing a workspace doesn't read files nobody looks at. "?no-content" leaves out the content of all files.
+   */
+  @GET
+  public List<TodoFileDto> list(@PathParam("ws") String workspaceId, @Context UriInfo uriInfo) throws IOException {
+    WorkspaceAccess.Access access = workspaceAccess.require(workspaceId, WorkspaceDto.ROLE_VIEWER);
+    boolean noContent = uriInfo.getQueryParameters().containsKey("no-content");
+    String userId = userContext.getUserId();
+
+    List<TodoFileDto> result = new ArrayList<>();
+    for (TodoFileDto file : todoService.listTodoFilesWithoutContent(access.directory())) {
+      boolean hidden = settingsService.isFileHidden(userId, workspaceId, file.filename);
+      TodoFileDto dto = file;
+      if (!hidden && !noContent) {
+        try {
+          dto = TodoFileAnalyzer.addIcon(todoService.readTodoFile(access.directory(), file.filename));
+        }
+        catch (NoSuchFileException e) {
+          continue; // deleted while listing
+        }
+      }
+      dto.hidden = hidden;
+      result.add(dto);
+    }
+    return settingsService.sortFiles(userId, workspaceId, result);
+  }
+
+  @GET
+  @Path("/{filename}")
+  public Response get(@PathParam("ws") String workspaceId, @PathParam("filename") String filename) {
+    WorkspaceAccess.Access access = workspaceAccess.require(workspaceId, WorkspaceDto.ROLE_VIEWER);
+    try {
+      TodoFileDto dto = TodoFileAnalyzer.addIcon(todoService.readTodoFile(access.directory(), filename));
+      dto.hidden = settingsService.isFileHidden(userContext.getUserId(), workspaceId, filename);
+      return Response.ok(dto).tag(dto.version).build();
+    }
+    catch (IOException e) {
+      throw new ApiException(Response.Status.NOT_FOUND, "Todo file not found: " + filename);
+    }
+  }
+
+  @POST
+  @Path("/{filename}")
+  @Consumes(MediaType.WILDCARD) // no request body
+  public Response create(@PathParam("ws") String workspaceId, @PathParam("filename") String filename) throws IOException {
+    WorkspaceAccess.Access access = workspaceAccess.require(workspaceId, WorkspaceDto.ROLE_EDITOR);
+    if (todoService.todoFileExists(access.directory(), filename)) {
+      throw new ApiException(Response.Status.CONFLICT, "Todo file already exists: " + filename);
+    }
+
+    TodoFileDto dto = new TodoFileDto(filename, "# " + filename + "\n\n<add a todo here>\n");
+    todoService.saveTodoFile(access.directory(), dto);
+    TodoFileAnalyzer.addIcon(dto);
+    // a name can be reused after a delete - the new file starts visible
+    settingsService.setFileHidden(userContext.getUserId(), workspaceId, filename, false);
+    dto.hidden = false;
+
+    return Response.status(Response.Status.CREATED).entity(dto).tag(dto.version).build();
+  }
+
+  /**
+   * Replaces the content. With If-Match (the version from GET/PUT) the file is only written if nobody changed it in
+   * the meantime; otherwise 409.
+   */
+  @PUT
+  @Path("/{filename}")
+  @Consumes(MediaType.TEXT_PLAIN)
+  public Response update(@PathParam("ws") String workspaceId, @PathParam("filename") String filename, //
+                         @HeaderParam(HttpHeaders.IF_MATCH) String ifMatch, String content) throws IOException {
+    WorkspaceAccess.Access access = workspaceAccess.require(workspaceId, WorkspaceDto.ROLE_EDITOR);
+    if (!todoService.todoFileExists(access.directory(), filename)) {
+      throw new ApiException(Response.Status.NOT_FOUND, MOVED_OR_DELETED);
+    }
+
+    try {
+      TodoFileDto dto = todoService.updateTodoFile(access.directory(), filename, content == null ? "" : content, parseEntityTag(ifMatch));
+      TodoFileAnalyzer.addIcon(dto);
+      return Response.ok(dto).tag(dto.version).build();
+    }
+    catch (VersionConflictException e) {
+      return Response.status(Response.Status.CONFLICT).tag(e.currentVersion).entity(new net.tfassbender.todo.dto.ErrorResponseDto(e.getMessage())).build();
+    }
+    catch (NoSuchFileException e) {
+      throw new ApiException(Response.Status.NOT_FOUND, MOVED_OR_DELETED);
+    }
+  }
+
+  @DELETE
+  @Path("/{filename}")
+  public Response delete(@PathParam("ws") String workspaceId, @PathParam("filename") String filename) throws IOException {
+    WorkspaceAccess.Access access = workspaceAccess.require(workspaceId, WorkspaceDto.ROLE_EDITOR);
+    try {
+      todoService.deleteTodoFile(access.directory(), filename);
+    }
+    catch (NoSuchFileException e) {
+      throw new ApiException(Response.Status.NOT_FOUND, MOVED_OR_DELETED);
+    }
+    settingsService.removeFile(memberIds(access), workspaceId, filename);
+    return Response.noContent().build();
+  }
+
+  /**
+   * Copies a file within the workspace (under a new name) or into another workspace. Needs read access here and
+   * editor rights in the target.
+   */
+  @POST
+  @Path("/{filename}/copy")
+  public Response copy(@PathParam("ws") String workspaceId, @PathParam("filename") String filename, WorkspaceRequests.Target request) throws IOException {
+    WorkspaceAccess.Access source = workspaceAccess.require(workspaceId, WorkspaceDto.ROLE_VIEWER);
+    WorkspaceAccess.Access target = requireTarget(request, workspaceId);
+    TodoFileDto dto = transfer(source, filename, target, request.targetFilename, false);
+    settingsService.setFileHidden(userContext.getUserId(), target.workspace().id, request.targetFilename, false);
+    return Response.status(Response.Status.CREATED).entity(dto).build();
+  }
+
+  /**
+   * Renames a file (same workspace) or moves it into another workspace. Needs editor rights in both.
+   * A rename keeps every member's hidden flag and order position.
+   */
+  @POST
+  @Path("/{filename}/move")
+  public Response move(@PathParam("ws") String workspaceId, @PathParam("filename") String filename, WorkspaceRequests.Target request) throws IOException {
+    WorkspaceAccess.Access source = workspaceAccess.require(workspaceId, WorkspaceDto.ROLE_EDITOR);
+    WorkspaceAccess.Access target = requireTarget(request, workspaceId);
+    TodoFileDto dto = transfer(source, filename, target, request.targetFilename, true);
+
+    if (source.workspace().id.equals(target.workspace().id)) {
+      settingsService.renameFile(memberIds(source), workspaceId, filename, request.targetFilename);
+    }
+    else {
+      settingsService.removeFile(memberIds(source), workspaceId, filename);
+    }
+    return Response.ok(dto).build();
+  }
+
+  private WorkspaceAccess.Access requireTarget(WorkspaceRequests.Target request, String defaultWorkspace) {
+    if (request == null || request.targetFilename == null) {
+      throw new ApiException(Response.Status.BAD_REQUEST, "targetFilename is missing");
+    }
+    String targetWorkspace = request.targetWorkspace == null ? defaultWorkspace : request.targetWorkspace;
+    request.targetWorkspace = targetWorkspace;
+    request.targetFilename = request.targetFilename.trim();
+    return workspaceAccess.require(targetWorkspace, WorkspaceDto.ROLE_EDITOR);
+  }
+
+  private TodoFileDto transfer(WorkspaceAccess.Access source, String filename, WorkspaceAccess.Access target, String targetName, boolean move) throws IOException {
+    try {
+      TodoFileDto dto = todoService.transferTodoFile(source.directory(), filename, target.directory(), targetName, move);
+      TodoFileAnalyzer.addIcon(dto);
+      dto.hidden = false;
+      return dto;
+    }
+    catch (NoSuchFileException e) {
+      throw new ApiException(Response.Status.NOT_FOUND, MOVED_OR_DELETED);
+    }
+    catch (FileAlreadyExistsException e) {
+      throw new ApiException(Response.Status.CONFLICT, "A file named \"" + targetName + "\" already exists there");
+    }
+  }
+
+  /**
+   * The users whose settings refer to files of the workspace; [null] in auth mode "none".
+   */
+  private static List<String> memberIds(WorkspaceAccess.Access access) {
+    if (access.workspace().members.isEmpty()) {
+      return Collections.singletonList(null);
+    }
+    return access.workspace().members.stream().map(m -> m.userId).toList();
+  }
+
+  /**
+   * Strips the quotes (and a weak prefix) from an entity tag. Returns null for a missing header or "*".
+   */
+  private static String parseEntityTag(String header) {
+    if (header == null || header.isBlank()) {
+      return null;
+    }
+    String tag = header.trim();
+    if (tag.equals("*")) {
+      return null;
+    }
+    if (tag.startsWith("W/")) {
+      tag = tag.substring(2);
+    }
+    if (tag.length() >= 2 && tag.startsWith("\"") && tag.endsWith("\"")) {
+      tag = tag.substring(1, tag.length() - 1);
+    }
+    return tag;
+  }
+}

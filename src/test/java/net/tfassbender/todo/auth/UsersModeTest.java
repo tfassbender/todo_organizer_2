@@ -81,6 +81,14 @@ class UsersModeTest {
     return login(email, PASSWORD).then().statusCode(200).extract().cookie(SESSION_COOKIE);
   }
 
+  /**
+   * @return the path of the todos in the user's personal workspace
+   */
+  private static String personalTodos(String sessionCookie) {
+    String id = as(sessionCookie).get("/api/v1/workspaces").then().statusCode(200).extract().path("find { it.personal }.id");
+    return "/api/v1/workspaces/" + id + "/todos";
+  }
+
   private static RequestSpecification as(String sessionCookie) {
     return given().cookie(SESSION_COOKIE, sessionCookie);
   }
@@ -93,8 +101,7 @@ class UsersModeTest {
     String session = newVerifiedUser("early-bird@example.com");
 
     as(session).get("/auth/status").then().body("user.role", is("user"));
-    as(session).get("/todos").then().statusCode(200).body("filename", not(hasItem("legacy")));
-    as(session).get("/todos/opened").then().statusCode(200).body("filename", empty());
+    as(session).get(personalTodos(session)).then().statusCode(200).body("filename", empty());
   }
 
   @Test
@@ -111,8 +118,12 @@ class UsersModeTest {
             .body("user.passwordHash", nullValue());
 
     // the file and the opened-files setting of the single-user installation are still there
-    as(session).get("/todos/opened").then().statusCode(200).body("filename", contains("legacy"));
-    as(session).get("/todos/legacy").then().statusCode(200).body("content", containsString("single-user installation"));
+    String todos = personalTodos(session);
+    assertEquals(todos, "/api/v1/workspaces/default/todos");
+    as(session).get(todos).then().statusCode(200) //
+            .body("filename", contains("legacy")) //
+            .body("[0].hidden", is(false));
+    as(session).get(todos + "/legacy").then().statusCode(200).body("content", containsString("single-user installation"));
   }
 
   // --- public and protected endpoints ---
@@ -128,10 +139,11 @@ class UsersModeTest {
 
   @Test
   void todosNeedALogin() {
-    given().get("/todos").then().statusCode(401).body("errorMessage", is("Not logged in"));
-    given().get("/todos/opened").then().statusCode(401);
-    given().cookie(SESSION_COOKIE, "made-up-token").get("/todos").then().statusCode(401);
-    given().get("/todos/version").then().statusCode(200);
+    given().get("/api/v1/workspaces").then().statusCode(401).body("errorMessage", is("Not logged in"));
+    given().get("/api/v1/workspaces/default/todos").then().statusCode(401);
+    given().get("/api/v1/settings").then().statusCode(401);
+    given().cookie(SESSION_COOKIE, "made-up-token").get("/api/v1/workspaces").then().statusCode(401);
+    given().get("/api/v1/version").then().statusCode(200);
   }
 
   // --- registration and verification ---
@@ -223,7 +235,7 @@ class UsersModeTest {
             .body("user.email", is("app@example.com")) //
             .extract().path("token");
 
-    given().header("Authorization", "Bearer " + token).get("/todos").then().statusCode(200);
+    given().header("Authorization", "Bearer " + token).get("/api/v1/workspaces").then().statusCode(200);
   }
 
   @Test
@@ -231,7 +243,7 @@ class UsersModeTest {
     String session = newVerifiedUser("logout@example.com");
 
     as(session).post("/auth/logout").then().statusCode(200);
-    as(session).get("/todos").then().statusCode(401);
+    as(session).get("/api/v1/workspaces").then().statusCode(401);
   }
 
   @Test
@@ -240,8 +252,8 @@ class UsersModeTest {
     String second = login("devices@example.com", PASSWORD).then().statusCode(200).extract().cookie(SESSION_COOKIE);
 
     as(first).post("/auth/logout-all").then().statusCode(200);
-    as(first).get("/todos").then().statusCode(401);
-    as(second).get("/todos").then().statusCode(401);
+    as(first).get("/api/v1/workspaces").then().statusCode(401);
+    as(second).get("/api/v1/workspaces").then().statusCode(401);
   }
 
   // --- per-user data ---
@@ -251,17 +263,21 @@ class UsersModeTest {
     String alice = newVerifiedUser("alice@example.com");
     String bob = newVerifiedUser("bob@example.com");
 
-    as(alice).post("/todos/alice-plans").then().statusCode(201);
+    String aliceTodos = personalTodos(alice);
+    String bobTodos = personalTodos(bob);
+    as(alice).post(aliceTodos + "/alice-plans").then().statusCode(201);
 
-    as(alice).get("/todos/opened").then().body("filename", hasItem("alice-plans"));
-    as(bob).get("/todos").then().statusCode(200).body("filename", not(hasItem("alice-plans")));
-    as(bob).get("/todos").then().body("filename", not(hasItem("legacy")));
-    as(bob).get("/todos/alice-plans").then().statusCode(404);
+    as(alice).get(aliceTodos).then().body("filename", hasItem("alice-plans"));
+    as(bob).get(bobTodos).then().statusCode(200).body("filename", not(hasItem("alice-plans")));
+    as(bob).get(bobTodos).then().body("filename", not(hasItem("legacy")));
+    // alice's workspace doesn't exist for bob
+    as(bob).get(aliceTodos + "/alice-plans").then().statusCode(404);
+    as(bob).get(aliceTodos).then().statusCode(404);
 
     // bob can use the same name without touching alice's file
-    as(bob).post("/todos/alice-plans").then().statusCode(201);
-    as(bob).contentType(ContentType.TEXT).body("bob's version").put("/todos/alice-plans").then().statusCode(200);
-    as(alice).get("/todos/alice-plans").then().body("content", startsWith("# alice-plans"));
+    as(bob).post(bobTodos + "/alice-plans").then().statusCode(201);
+    as(bob).contentType(ContentType.TEXT).body("bob's version").put(bobTodos + "/alice-plans").then().statusCode(200);
+    as(alice).get(aliceTodos + "/alice-plans").then().body("content", startsWith("# alice-plans"));
   }
 
   // --- password reset and change ---
@@ -278,7 +294,7 @@ class UsersModeTest {
     given().contentType(ContentType.JSON).body(reset).post("/auth/reset-password").then().statusCode(200);
     given().contentType(ContentType.JSON).body(reset).post("/auth/reset-password").then().statusCode(400);
 
-    as(session).get("/todos").then().statusCode(401);
+    as(session).get("/api/v1/workspaces").then().statusCode(401);
     login("reset@example.com", PASSWORD).then().statusCode(401);
     login("reset@example.com", "a new password").then().statusCode(200);
   }
@@ -303,7 +319,7 @@ class UsersModeTest {
     as(session).contentType(ContentType.JSON).body(Map.of("currentPassword", PASSWORD, "newPassword", "a new password")) //
             .post("/auth/change-password").then().statusCode(200);
 
-    as(session).get("/todos").then().statusCode(401);
+    as(session).get("/api/v1/workspaces").then().statusCode(401);
     login("change@example.com", "a new password").then().statusCode(200);
   }
 
@@ -312,7 +328,7 @@ class UsersModeTest {
   @Test
   void deletingAnAccountDeletesItsWorkspace() {
     String session = newVerifiedUser("delete@example.com");
-    as(session).post("/todos/to-be-deleted").then().statusCode(201);
+    as(session).post(personalTodos(session) + "/to-be-deleted").then().statusCode(201);
 
     String userId = as(session).get("/auth/status").then().extract().path("user.id");
     long workspacesBefore = countWorkspaceDirs();
@@ -322,7 +338,7 @@ class UsersModeTest {
 
     assertEquals(workspacesBefore - 1, countWorkspaceDirs());
     assertFalse(Files.exists(UsersModeProfile.TODOS_DIR.resolve("users").resolve(userId)));
-    as(session).get("/todos").then().statusCode(401);
+    as(session).get("/api/v1/workspaces").then().statusCode(401);
     login("delete@example.com", PASSWORD).then().statusCode(401);
   }
 

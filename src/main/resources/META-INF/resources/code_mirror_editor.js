@@ -12,6 +12,7 @@ const editor = CodeMirror.fromTextArea(document.getElementById('editor'), {
       // do nothing on Ctrl-S to prevent default browser save (content will be saved automatically on every change)
     },
     'Ctrl-D': function(cm) {
+      if (cm.getOption('readOnly')) return;
       const line = cm.getCursor().line;
       cm.replaceRange("", { line, ch: 0 }, { line: line + 1, ch: 0 });
     },
@@ -105,6 +106,8 @@ function addHighlighting() {
 }
 
 function toggleLinePrefix(cm, prefix) {
+  // readOnly only blocks typing - changes through the API (shortcuts, toolbar) must be stopped here
+  if (cm.getOption('readOnly')) return;
   const selections = cm.listSelections();
 
   cm.operation(() => {
@@ -177,7 +180,7 @@ addHighlighting();
 // Run on change
 editor.on('change', (cm, change) => {
   // Content set via setValue() was just loaded from the backend, so there is nothing to save
-  if (change.origin !== 'setValue') {
+  if (change.origin !== 'setValue' && !cm.getOption('readOnly')) {
     hasUnsavedChanges = true;
     debouncedSave();
   }

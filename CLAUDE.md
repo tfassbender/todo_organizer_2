@@ -50,24 +50,37 @@ values are overridden by `build/quarkus-app/config/application.properties`
 
 **Backend** (`src/main/java/net/tfassbender/todo/`)
 
-- `rest/TodoResource` — the whole API under `/todos`: list, read, create,
-  update (`PUT`, body is `text/plain`), open/close, reorder, version.
+The REST API is under `/api/v1` (plus `/auth`):
+
+- `rest/WorkspaceResource` — `/api/v1/workspaces`: list (personal first, with the
+  user's role and members' display names), create, rename, delete, members (add
+  by exact email, change role, remove/leave). Sharing is 404 in mode `none`.
+- `rest/WorkspaceTodoResource` — `/api/v1/workspaces/{ws}/todos`: list (with
+  `hidden` flag, hidden files without content, in the user's order), read, create,
+  update (`PUT`, body `text/plain`, `If-Match`), delete, `/{file}/copy`,
+  `/{file}/move` (rename = move within the workspace).
+- `rest/SettingsResource` — `/api/v1/settings`: hidden files/workspaces and the
+  sidebar order of the current user. `rest/VersionResource` — `/api/v1/version`.
+- `workspace/WorkspaceAccess` — role check for every workspace request
+  (viewer < editor < owner). Non-members get 404, too low a role 403.
 - `rest/AuthenticationResource` — `/auth/*`: status (public, tells the frontend the
   mode), register, verify, resend-verification, login (cookie), token (Bearer, for
   the app), logout, logout-all, forgot/reset/change-password, delete-account.
   Everything but `status` is 404 in mode `none`.
 - `rest/AuthenticationFilter` — in mode `users`, resolves the session from the
   `todo_session` cookie or `Authorization: Bearer` into the request-scoped
-  `auth/UserContext`; 401 except for the public auth paths and `/todos/version`.
+  `auth/UserContext`; 401 except for the public auth paths and `/api/v1/version`.
 - `auth/` — `AccountService` (registration, verification, login, reset, deletion;
   enumeration-safe answers), `UserStore`, `SessionService` (hashed tokens, sliding
   expiry), `OneTimeTokenService`, `RateLimiter` (in memory), `MailService`.
-- `workspace/WorkspaceService` — maps a workspace id to its directory. Workspace
-  `default` is `todos.path` itself (the only one in mode `none`; in mode `users` the
-  admin's personal workspace). Others are `workspaces/<uuid>/`.
+- `workspace/WorkspaceService` — workspace metadata (name, members with roles) and
+  the id → directory mapping. Workspace `default` is `todos.path` itself (the only
+  one in mode `none`; in mode `users` the admin's personal workspace). Others are
+  `workspaces/<uuid>/` with a `workspace.json`. A personal workspace can't be
+  shared, renamed, hidden or deleted; every workspace keeps at least one owner.
 - `storage/` — `AtomicFiles` and `JsonFiles`: every store writes temp file + move.
-- `/todos` works on `UserContext.getPersonalWorkspaceId()`; `TodoService` takes the
-  workspace directory as a parameter and never reads `todos.path`.
+- `TodoService` takes the workspace directory as a parameter and never reads
+  `todos.path`.
 - `service/TodoService` — file I/O. A todo's *filename* never carries the
   `.todo` extension anywhere in the API or the frontend; the service adds it.
   Every path goes through `resolveTodoFile()`, which rejects `/`, `\`, control
@@ -75,27 +88,34 @@ values are overridden by `build/quarkus-app/config/application.properties`
   `InvalidFilenameExceptionMapper`). Writes are atomic (temp file + move), and the
   first change of a file per day copies the old state into `.backup/`.
   `version` is a hash of the content, used for conflict detection.
-- `service/SettingsService` — per-user settings (open files and their order), cached
-  and written back on every mutation. User id `null` = mode `none`
-  (`.settings/todo-settings.json`), otherwise `users/<id>/settings.json`.
+- `service/SettingsService` — per-user view settings: `hiddenFiles` and `fileOrder`
+  per workspace, `hiddenWorkspaces`. New files are visible. User id `null` = mode
+  `none` (`.settings/todo-settings.json`), otherwise `users/<id>/settings.json`.
+  Settings files of version 2 (`openedFiles`) are migrated when loaded: files that
+  were not open become hidden. Rename/delete/move update all members' settings.
   Synchronized; never hands out its lists.
 - `analyzer/TodoFileAnalyzer` — classifies each line by prefix and picks the file
   icon (important > question > todo > done). Pure static utility, unit tested.
-- `startup/TodoStartupInitializer` — creates directories, drops opened files that
-  no longer exist, removes old backups.
+- `startup/TodoStartupInitializer` — creates directories, removes expired sessions
+  and old backups.
 
 **Frontend** (`src/main/resources/META-INF/resources/`)
 
-Four plain scripts sharing globals, loaded in order and with no module system:
+Five plain scripts sharing globals, loaded in order and with no module system:
 
 - `code_mirror_editor.js` — creates the CodeMirror instance, exposes it as
   `window.cm` / `editor`, owns `toggleLinePrefix()` and `addHighlighting()`,
   and auto-saves on change through a 300 ms debounce.
-- `file_handling.js` — `openedFiles` / `currentFile` state, load, select, close,
-  save, drag-and-drop ordering (SortableJS). Runs `loadFileList()` at load time.
-- `functions.js` — modals, settings, sidebar collapse, toolbar buttons. All DOM
-  wiring happens in one `DOMContentLoaded` handler.
-- `search.js` — client-side search over the cached content of opened files.
+- `file_handling.js` — state (`workspaces`, `filesByWorkspace`, `currentFile` with
+  `workspaceId` + `filename`, `showHidden`), `loadWorkspaces()`, the sidebar (one
+  group per shared workspace below the personal files, "Show hidden" mode with
+  checkboxes), select, save, drag-and-drop within a group (SortableJS), viewer mode
+  (`applyEditPermission()`: read-only editor + banner).
+- `file_actions.js` — file menu (⋮ / right click: rename, copy, move, share, hide,
+  delete), the rename/copy/move/share dialog, new-workspace and workspace dialogs.
+- `functions.js` — other modals (new file, error, conflict, settings, account),
+  sidebar collapse, toolbar buttons.
+- `search.js` — client-side search over the visible files of all workspaces.
 
 At startup `file_handling.js` asks `/auth/status`; in mode `users` without a session
 it redirects to `login.html`, otherwise it shows the account section in the settings
@@ -137,26 +157,32 @@ Styling for these lives in `editor_highlighting.css`; everything else is in
 - Errors go back as `ErrorResponseDto` with an `errorMessage` field; the frontend
   reads that field in `parseJsonResponse()` and shows the error modal.
 - Escape filenames in CSS selectors with `CSS.escape()` — they may contain spaces.
-- Tests: JUnit 5. `TodoFileAnalyzerTest` (unit), `TodoResourceTest` (mode `none`),
-  `UsersModeTest` and `RegistrationDisabledTest` (mode `users`, mails via
-  `MockMailbox`). Each `@QuarkusTest` runs against its own temp directory through
+- Tests: JUnit 5. `TodoFileAnalyzerTest` (unit), `WorkspaceTodoResourceTest` (mode
+  `none`), `UsersModeTest`, `RegistrationDisabledTest` and `SharingTest` (mode
+  `users`, mails via `MockMailbox`). Each `@QuarkusTest` runs against its own temp directory through
   a test profile.
 
 ## Gotchas
 
 - Saving is implicit. Every editor change triggers a `PUT` after 300 ms; there is
   no save button and `Ctrl-S` is deliberately a no-op.
-- The `PUT /todos/{filename}` response carries the recomputed icon — the frontend
-  relies on that to refresh the sidebar icon.
+- The `PUT .../todos/{filename}` response carries the recomputed icon — the frontend
+  relies on that to refresh the sidebar icon. A 404 on save means the file was
+  moved or deleted by someone else; the text stays in the editor.
+- CodeMirror's `readOnly` only blocks typing. Code that changes the document
+  through the API (`toggleLinePrefix()`, shortcuts) must check it itself.
 - Conflict detection: GET/PUT return the file's `version` (also as `ETag`). A PUT
   with `If-Match` gets 409 if the file changed in the meantime; without `If-Match`
   it overwrites. The frontend runs saves one after another (`pendingSaves`) so each
   PUT carries the version from the previous one, and on 409 shows the conflict
   modal (keep mine / load theirs).
-- Switching or closing a file flushes the pending save first.
+- Switching, renaming, moving or deleting a file flushes the pending save first
+  (`flushSaves()`).
+- On Windows `Files.move` ignores a rename that only changes the case, so
+  `TodoService.transferTodoFile()` goes through a temporary name.
 - Mobile layout: below 768 px (`@media (max-width: 768px)` in `styles.css` and
   `editor_highlighting.css`) the sidebar becomes an overlay drawer opened via the
-  collapse/expand buttons. `@media (hover: none)` keeps the file close button
+  collapse/expand buttons. `@media (hover: none)` keeps the file menu button
   visible on touch screens. The prefix-toggle toolbar is on by default for touch
   devices (`showTouchButtons` in `localStorage`).
 - Expired session: `parseJsonResponse()` calls `handleUnauthorized()` on 401. Without

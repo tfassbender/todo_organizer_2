@@ -9,7 +9,8 @@ import java.nio.file.Path;
 import java.util.Map;
 
 /**
- * Points todos.path to a fresh temporary directory, so the tests never touch real todo files.
+ * Points todos.path to a fresh temporary directory, so the tests never touch real todo files. It starts with two
+ * files and a settings file of version 2.
  */
 public class TempTodosDirProfile implements QuarkusTestProfile {
 
@@ -18,6 +19,11 @@ public class TempTodosDirProfile implements QuarkusTestProfile {
   static {
     try {
       TODOS_DIR = Files.createTempDirectory("todo-test").resolve("todos");
+      // a settings file of version 2, to test the migration from open/closed to visible/hidden
+      Files.createDirectories(TODOS_DIR.resolve(".settings"));
+      Files.writeString(TODOS_DIR.resolve("legacy-open.todo"), "# open\n");
+      Files.writeString(TODOS_DIR.resolve("legacy-closed.todo"), "# closed\n");
+      Files.writeString(TODOS_DIR.resolve(".settings/todo-settings.json"), "{\"openedFiles\":[\"legacy-open\"]}");
     }
     catch (IOException e) {
       throw new UncheckedIOException(e);

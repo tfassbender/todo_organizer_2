@@ -54,13 +54,17 @@ public class WorkspaceService {
     return root().resolve(WORKSPACES_DIR).resolve(workspaceId);
   }
 
+  /**
+   * @return a copy - change a workspace with the methods of this service
+   */
   public synchronized Optional<WorkspaceDto> get(String workspaceId) {
-    return Optional.ofNullable(workspaces().get(workspaceId));
+    return Optional.ofNullable(workspaces().get(workspaceId)).map(WorkspaceService::copy);
   }
 
   public synchronized List<WorkspaceDto> workspacesOf(String userId) {
     return workspaces().values().stream() //
             .filter(ws -> ws.members.stream().anyMatch(m -> m.userId.equals(userId))) //
+            .map(WorkspaceService::copy) //
             .toList();
   }
 
@@ -80,7 +84,66 @@ public class WorkspaceService {
       throw new UncheckedIOException("Failed to create workspace directory", e);
     }
     save(ws);
+    return copy(ws);
+  }
+
+  /**
+   * Creates a shared (non-personal) workspace with the user as owner.
+   */
+  public synchronized WorkspaceDto createWorkspace(String name, String ownerId) {
+    WorkspaceDto ws = new WorkspaceDto();
+    ws.id = UUID.randomUUID().toString();
+    ws.name = name;
+    ws.personal = false;
+    ws.members.add(new WorkspaceDto.Member(ownerId, WorkspaceDto.ROLE_OWNER));
+    try {
+      Files.createDirectories(directoryOf(ws.id));
+    }
+    catch (IOException e) {
+      throw new UncheckedIOException("Failed to create workspace directory", e);
+    }
+    save(ws);
+    return copy(ws);
+  }
+
+  public synchronized void rename(String workspaceId, String name) {
+    WorkspaceDto ws = existing(workspaceId);
+    ws.name = name;
+    save(ws);
+  }
+
+  /**
+   * Adds the user as member, or changes the role of an existing member.
+   */
+  public synchronized void setMember(String workspaceId, String userId, String role) {
+    WorkspaceDto ws = existing(workspaceId);
+    ws.members.removeIf(m -> m.userId.equals(userId));
+    ws.members.add(new WorkspaceDto.Member(userId, role));
+    save(ws);
+  }
+
+  public synchronized void removeMember(String workspaceId, String userId) {
+    WorkspaceDto ws = existing(workspaceId);
+    if (ws.members.removeIf(m -> m.userId.equals(userId))) {
+      save(ws);
+    }
+  }
+
+  private WorkspaceDto existing(String workspaceId) {
+    WorkspaceDto ws = workspaces().get(workspaceId);
+    if (ws == null) {
+      throw new IllegalArgumentException("Unknown workspace: " + workspaceId);
+    }
     return ws;
+  }
+
+  private static WorkspaceDto copy(WorkspaceDto ws) {
+    WorkspaceDto c = new WorkspaceDto();
+    c.id = ws.id;
+    c.name = ws.name;
+    c.personal = ws.personal;
+    ws.members.forEach(m -> c.members.add(new WorkspaceDto.Member(m.userId, m.role)));
+    return c;
   }
 
   /**
@@ -93,7 +156,7 @@ public class WorkspaceService {
     }
     WorkspaceDto ws = newPersonalWorkspace(DEFAULT_ID, userId);
     save(ws);
-    return ws;
+    return copy(ws);
   }
 
   public synchronized boolean isDefaultWorkspaceAdopted() {
