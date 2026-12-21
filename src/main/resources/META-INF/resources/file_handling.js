@@ -1,6 +1,10 @@
 let currentFile = null;
 var openedFiles = [];
 
+// Saves run one after another, so each PUT carries the version returned by the previous one.
+// Loading a file also waits for it, so it never reads a state older than the last save.
+let pendingSaves = Promise.resolve();
+
 function loadFileList() {
   fetch('/todos/opened')
     .then(parseJsonResponse)
@@ -21,7 +25,7 @@ function loadFileList() {
         }
     })
     .catch(err => {
-      console.warning("Error loading file list:", err);
+      console.warn("Error loading file list:", err);
       showErrorModal("Failed to load file list: " + err.message);
     });
 
@@ -31,7 +35,11 @@ function loadFileList() {
 function selectFile(file) {
   if (currentFile != null && file.filename === currentFile.filename) return;
 
-  fetch(`/todos/${file.filename}`)
+  // Save what was typed in the previous file before its content is replaced
+  debouncedSave.flush();
+
+  pendingSaves
+    .then(() => fetch(`/todos/${encodeURIComponent(file.filename)}`))
     .then(parseJsonResponse)
     .then(dto => {
       currentFile = dto;
@@ -63,6 +71,8 @@ function selectFile(file) {
 }
 
 function closeFile(filename, element) {
+  debouncedSave.flush();
+
   fetch(`/todos/opened/${encodeURIComponent(filename)}`, {
     method: "DELETE"
   })
@@ -92,26 +102,61 @@ function closeFile(filename, element) {
 function sendContentToBackend(content) {
   if (!currentFile) return;
 
-  fetch(`/todos/${currentFile.filename}`, {
+  // Keep a reference: the user may switch to another file before this save runs
+  const file = currentFile;
+  pendingSaves = pendingSaves.then(() => saveFile(file, content));
+}
+
+function saveFile(file, content, overwrite = false) {
+  const headers = { 'Content-Type': 'text/plain' };
+  if (file.version && !overwrite) {
+    headers['If-Match'] = `"${file.version}"`;
+  }
+
+  return fetch(`/todos/${encodeURIComponent(file.filename)}`, {
     method: 'PUT',
-    headers: {
-      'Content-Type': 'text/plain'
-    },
+    headers: headers,
     body: content
   })
   .then(parseJsonResponse)
   .then(dto => {
     updateFileIcon(dto);
     updateCachedContent(dto.filename, content);
-
-    // Also update currentFile if it's the one that was saved
-    if (currentFile.filename === dto.filename) {
-      currentFile.content = content;
-    }
+    file.content = content;
+    file.version = dto.version;
   })
   .catch(err => {
+    if (err.response && err.response.status === 409) {
+      return resolveConflict(file, content);
+    }
     console.log("Error saving file:", err);
     showErrorModal("Failed to save changes: " + err.message);
+  });
+}
+
+// The file was changed somewhere else since it was loaded. Let the user decide which version to keep.
+function resolveConflict(file, content) {
+  return showConflictModal(file.filename).then(choice => {
+    if (choice === 'overwrite') {
+      return saveFile(file, content, true);
+    }
+    // Load the version from the server; only replace the editor if that file is still shown
+    return fetch(`/todos/${encodeURIComponent(file.filename)}`)
+      .then(parseJsonResponse)
+      .then(dto => {
+        file.content = dto.content;
+        file.version = dto.version;
+        updateFileIcon(dto);
+        updateCachedContent(dto.filename, dto.content);
+        if (currentFile === file) {
+          debouncedSave.cancel();
+          replaceEditorContentKeepingPosition(dto.content);
+        }
+      })
+      .catch(err => {
+        console.log("Error loading file:", err);
+        showErrorModal("Failed to load file: " + err.message);
+      });
   });
 }
 
@@ -134,18 +179,20 @@ function updateCachedContent(filename, content) {
 function reloadCurrentFile() {
   if (!currentFile) return;
 
-  const filename = currentFile.filename;
+  const file = currentFile;
   const generation = editor.changeGeneration();
 
-  fetch(`/todos/${filename}`)
+  pendingSaves
+    .then(() => fetch(`/todos/${encodeURIComponent(file.filename)}`))
     .then(parseJsonResponse)
     .then(dto => {
       // The user switched files or already typed while the request was running - don't overwrite that
-      if (!currentFile || currentFile.filename !== filename || !editor.isClean(generation)) return;
+      if (currentFile !== file || !editor.isClean(generation)) return;
 
       updateFileIcon(dto);
       updateCachedContent(dto.filename, dto.content);
       currentFile.content = dto.content;
+      currentFile.version = dto.version;
 
       if (dto.content !== editor.getValue()) {
         replaceEditorContentKeepingPosition(dto.content);
@@ -181,10 +228,9 @@ function initializeDragAndDrop() {
     touchStartThreshold: 5,
     onEnd: (evt) => {
       // Grab the new order from the DOM
-      const newOrder = Array.from(fileList.children).map(item => {
-        const span = item.querySelector('span');
-        return span ? span.textContent : null;
-      }).filter(Boolean);
+      const newOrder = Array.from(fileList.children)
+        .map(item => item.dataset.filename)
+        .filter(Boolean);
 
       // Send to backend
       sendNewOrderToBackend(newOrder);

@@ -11,11 +11,14 @@ CodeMirror 5. No database, no build step for the frontend, no framework.
 ## Build & run
 
 ```bash
-gradle quarkusBuild                      # build
-gradle quarkusDev                        # dev mode, live reload, port 4711
-gradle test                              # JUnit 5 tests
+./gradlew quarkusBuild                   # build
+./gradlew quarkusDev                     # dev mode, live reload, port 4711
+./gradlew test                           # JUnit 5 + RestAssured tests
 cd build/quarkus-app && java -jar quarkus-run.jar
 ```
+
+Use the wrapper (Gradle 8.14): Quarkus 3.33 does not build with older Gradle versions
+such as a system-wide 8.7.
 
 `scripts/start-server.sh` / `scripts/stop-server.sh` wrap the production start.
 The app listens on `http://localhost:4711`.
@@ -33,6 +36,8 @@ values are overridden by `build/quarkus-app/config/application.properties`
   `<todos.path>/.settings/todo-settings.json`.
 - `application.version` — shown in the settings modal; bump it on release.
 - `todo.auth.password` — empty disables authentication entirely.
+- `todos.backup.days` — how long the daily backups in `<todos.path>/.backup/yyyy-MM-dd/`
+  are kept (pruned at startup).
 
 ## Architecture
 
@@ -44,12 +49,18 @@ values are overridden by `build/quarkus-app/config/application.properties`
   checked on every request unless `todo.auth.password` is blank.
 - `service/TodoService` — file I/O. A todo's *filename* never carries the
   `.todo` extension anywhere in the API or the frontend; the service adds it.
+  Every path goes through `resolveTodoFile()`, which rejects `/`, `\`, control
+  characters and anything that resolves outside `todos.path` (400 via
+  `InvalidFilenameExceptionMapper`). Writes are atomic (temp file + move), and the
+  first change of a file per day copies the old state into `.backup/`.
+  `version` is a hash of the content, used for conflict detection.
 - `service/SettingsService` — caches `TodoSettingsDto` in memory, writes it back
-  on every mutation. Only persists which files are open and their order.
+  on every mutation. Only persists which files are open and their order. All
+  access goes through its synchronized methods; it never hands out the list itself.
 - `analyzer/TodoFileAnalyzer` — classifies each line by prefix and picks the file
   icon (important > question > todo > done). Pure static utility, unit tested.
 - `startup/TodoStartupInitializer` — creates directories, drops opened files that
-  no longer exist.
+  no longer exist, removes old backups.
 
 **Frontend** (`src/main/resources/META-INF/resources/`)
 
@@ -95,7 +106,8 @@ Styling for these lives in `editor_highlighting.css`; everything else is in
 - Errors go back as `ErrorResponseDto` with an `errorMessage` field; the frontend
   reads that field in `parseJsonResponse()` and shows the error modal.
 - Escape filenames in CSS selectors with `CSS.escape()` — they may contain spaces.
-- Tests: JUnit 5. Only `TodoFileAnalyzerTest` exists so far.
+- Tests: JUnit 5. `TodoFileAnalyzerTest` (unit) and `TodoResourceTest` (`@QuarkusTest`
+  with RestAssured, running against a temp directory via `TempTodosDirProfile`).
 
 ## Gotchas
 
@@ -103,6 +115,12 @@ Styling for these lives in `editor_highlighting.css`; everything else is in
   no save button and `Ctrl-S` is deliberately a no-op.
 - The `PUT /todos/{filename}` response carries the recomputed icon — the frontend
   relies on that to refresh the sidebar icon.
+- Conflict detection: GET/PUT return the file's `version` (also as `ETag`). A PUT
+  with `If-Match` gets 409 if the file changed in the meantime; without `If-Match`
+  it overwrites. The frontend runs saves one after another (`pendingSaves`) so each
+  PUT carries the version from the previous one, and on 409 shows the conflict
+  modal (keep mine / load theirs).
+- Switching or closing a file flushes the pending save first.
 - Mobile layout: below 768 px (`@media (max-width: 768px)` in `styles.css` and
   `editor_highlighting.css`) the sidebar becomes an overlay drawer opened via the
   collapse/expand buttons. `@media (hover: none)` keeps the file close button
@@ -110,7 +128,7 @@ Styling for these lives in `editor_highlighting.css`; everything else is in
   devices (`showTouchButtons` in `localStorage`).
 - Leaving the tab flushes the pending save; returning reloads the current file
   (`visibilitychange` / `pageshow` in `file_handling.js`), because the file may
-  have been edited on another device. Saving is still last-write-wins.
+  have been edited on another device.
 
 ## Project documentation
 

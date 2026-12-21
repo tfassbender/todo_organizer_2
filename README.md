@@ -24,12 +24,12 @@ A lightweight, web-based TODO manager with a clean UI, built using Quarkus for t
 ### Prerequisites
 
 - Java 17+ (or your compatible JDK)  
-- Gradle (for building)
+- Gradle is not needed: the wrapper (`./gradlew`) downloads the right version
 
 ### Build
 
 ```bash
-gradle quarkusBuild
+./gradlew quarkusBuild
 ```
 
 ### Run

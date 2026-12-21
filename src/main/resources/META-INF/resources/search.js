@@ -51,7 +51,14 @@ function searchTodos() {
   results.forEach(result => {
     const item = document.createElement('div');
     item.className = 'search-result';
-    item.innerHTML = `<strong>${result.filename}</strong> (line ${result.lineNumber}): ${highlightMatch(result.line)}`;
+
+    // Built from DOM nodes, never innerHTML: the todo text and filename may contain HTML
+    const filenameEl = document.createElement('strong');
+    filenameEl.textContent = result.filename;
+    item.appendChild(filenameEl);
+    item.appendChild(document.createTextNode(` (line ${result.lineNumber}): `));
+    appendHighlightedText(item, result.line, query);
+
     item.addEventListener('click', () => {
       const file = openedFiles.find(f => f.filename === result.filename);
       if (file) selectFile(file);
@@ -60,12 +67,17 @@ function searchTodos() {
   });
 }
 
-function highlightMatch(line) {
-  const query = document.getElementById("search-input").value.trim();
-  const regex = new RegExp(`(${escapeRegex(query)})`, 'gi');
-  return line.replace(regex, '<mark>$1</mark>');
-}
-
-function escapeRegex(text) {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+// Appends the line as text nodes, wrapping every match of the query in a <mark>
+function appendHighlightedText(parent, line, query) {
+  const regex = new RegExp(escapeRegex(query), 'gi');
+  let lastIndex = 0;
+  let match;
+  while ((match = regex.exec(line)) !== null) {
+    parent.appendChild(document.createTextNode(line.substring(lastIndex, match.index)));
+    const mark = document.createElement('mark');
+    mark.textContent = match[0];
+    parent.appendChild(mark);
+    lastIndex = match.index + match[0].length;
+  }
+  parent.appendChild(document.createTextNode(line.substring(lastIndex)));
 }

@@ -2,12 +2,15 @@ package net.tfassbender.todo.rest;
 
 import jakarta.inject.Inject;
 import jakarta.ws.rs.*;
+import jakarta.ws.rs.core.Context;
+import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import jakarta.ws.rs.core.UriInfo;
 import net.tfassbender.todo.analyzer.TodoFileAnalyzer;
 import net.tfassbender.todo.dto.ErrorResponseDto;
 import net.tfassbender.todo.dto.TodoFileDto;
-import net.tfassbender.todo.dto.TodoSettingsDto;
+import net.tfassbender.todo.exception.VersionConflictException;
 import net.tfassbender.todo.service.SettingsService;
 import net.tfassbender.todo.service.TodoService;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
@@ -24,23 +27,21 @@ import java.util.Map;
 public class TodoResource {
 
   @Inject
-  private TodoService todoService;
+  TodoService todoService;
 
   @Inject
-  private SettingsService settingsService;
+  SettingsService settingsService;
 
   @ConfigProperty(name = "application.version")
-  private String applicationVersion;
+  String applicationVersion;
 
   @GET
-  public Response listTodos(@QueryParam("no-content") boolean noContent) {
+  public Response listTodos(@Context UriInfo uriInfo) {
+    // The frontend sends "?no-content" without a value, which a boolean @QueryParam would read as false
+    List<String> noContentValues = uriInfo.getQueryParameters().get("no-content");
+    boolean noContent = noContentValues != null && !noContentValues.contains("false");
     try {
-      List<TodoFileDto> files = todoService.listTodoFiles();
-      if (noContent) {
-        // clear the content of each file
-        files.forEach(file -> file.content = null);
-      }
-
+      List<TodoFileDto> files = noContent ? todoService.listTodoFilesWithoutContent() : todoService.listTodoFiles();
       return Response.ok(files).build();
     }
     catch (IOException e) {
@@ -52,8 +53,8 @@ public class TodoResource {
   @Path("/opened")
   public Response listOpenedTodos() {
     try {
-      List<String> openedFiles = settingsService.getSettings().openedFiles;
-      if (openedFiles == null || openedFiles.isEmpty()) {
+      List<String> openedFiles = settingsService.getOpenedFiles();
+      if (openedFiles.isEmpty()) {
         return Response.ok(List.of()).build(); // Return empty list if no files are opened
       }
 
@@ -71,13 +72,13 @@ public class TodoResource {
     // Create a map from filename to its index for quick lookup
     Map<String, Integer> filenameOrder = new HashMap<>();
     for (int i = 0; i < openedFiles.size(); i++) {
-      filenameOrder.put(openedFiles.get(i), i);
+      filenameOrder.putIfAbsent(openedFiles.get(i), i);
     }
 
     // Filter and sort based on index in openedFiles
     return todos.stream() //
-            .filter(todo -> openedFiles.contains(todo.filename)) //
-            .sorted(Comparator.comparingInt(todo -> filenameOrder.getOrDefault(todo.filename, Integer.MAX_VALUE))) //
+            .filter(todo -> filenameOrder.containsKey(todo.filename)) //
+            .sorted(Comparator.comparingInt(todo -> filenameOrder.get(todo.filename))) //
             .toList();
   }
 
@@ -87,7 +88,7 @@ public class TodoResource {
     try {
       TodoFileDto dto = todoService.readTodoFile(filename);
       TodoFileAnalyzer.addIcon(dto);
-      return Response.ok(dto).build();
+      return Response.ok(dto).tag(dto.version).build();
     }
     catch (IOException e) {
       return Response.status(Response.Status.NOT_FOUND).entity(new ErrorResponseDto("Todo not found: " + e.getMessage())).build();
@@ -96,15 +97,15 @@ public class TodoResource {
 
   @POST
   @Path("/opened/{filename}")
+  @Consumes(MediaType.WILDCARD) // no request body
   public Response openTodoFile(@PathParam("filename") String filename) {
     try {
       TodoFileDto dto = todoService.readTodoFile(filename);
       TodoFileAnalyzer.addIcon(dto);
 
-      settingsService.getSettings().openedFiles.add(filename);
-      settingsService.saveSettings();
+      settingsService.openFile(filename);
 
-      return Response.ok(dto).build();
+      return Response.ok(dto).tag(dto.version).build();
     }
     catch (IOException e) {
       return Response.status(Response.Status.NOT_FOUND).entity(new ErrorResponseDto("Todo file to open not found: " + e.getMessage())).build();
@@ -114,8 +115,7 @@ public class TodoResource {
   @DELETE
   @Path("/opened/{filename}")
   public Response closeTodoFile(@PathParam("filename") String filename) {
-    settingsService.getSettings().openedFiles.remove(filename);
-    settingsService.saveSettings();
+    settingsService.closeFile(filename);
 
     return Response.ok().build();
   }
@@ -135,18 +135,21 @@ public class TodoResource {
       }
     }
 
-    // Update the order in settings
-    TodoSettingsDto settings = settingsService.getSettings();
-    settings.openedFiles = filenames;
-    settingsService.saveSettings();
+    settingsService.setOpenedFiles(filenames);
 
     return Response.ok().build();
   }
 
+  /**
+   * Replaces the content of a todo file.
+   * <p>
+   * If the request carries an If-Match header with the version from a previous GET/PUT, the file is only written
+   * if it still has that version. Otherwise the response is 409 Conflict and the file stays unchanged.
+   */
   @PUT
   @Path("/{filename}")
   @Consumes(MediaType.TEXT_PLAIN)
-  public Response updateTodo(@PathParam("filename") String filename, String content) {
+  public Response updateTodo(@PathParam("filename") String filename, @HeaderParam(HttpHeaders.IF_MATCH) String ifMatch, String content) {
     if (!todoService.todoFileExists(filename)) {
       return Response.status(Response.Status.NOT_FOUND) //
               .entity(new ErrorResponseDto("Todo file to update not found: " + filename + " - use POST to create a new one.")) //
@@ -154,21 +157,42 @@ public class TodoResource {
     }
 
     try {
-      TodoFileDto dto = todoService.readTodoFile(filename);
-      dto.content = content;
-
-      todoService.saveTodoFile(dto);
+      TodoFileDto dto = todoService.updateTodoFile(filename, content == null ? "" : content, parseEntityTag(ifMatch));
       TodoFileAnalyzer.addIcon(dto); // analyze the icon to send it back updated
 
-      return Response.ok(dto).build();
+      return Response.ok(dto).tag(dto.version).build();
+    }
+    catch (VersionConflictException e) {
+      return Response.status(Response.Status.CONFLICT).tag(e.currentVersion).entity(new ErrorResponseDto(e.getMessage())).build();
     }
     catch (IOException e) {
       return Response.status(Response.Status.INTERNAL_SERVER_ERROR).entity(new ErrorResponseDto("Failed to update todo: " + e.getMessage())).build();
     }
   }
 
+  /**
+   * Strips the quotes (and a weak prefix) from an entity tag. Returns null for a missing header or "*".
+   */
+  private static String parseEntityTag(String header) {
+    if (header == null || header.isBlank()) {
+      return null;
+    }
+    String tag = header.trim();
+    if (tag.equals("*")) {
+      return null;
+    }
+    if (tag.startsWith("W/")) {
+      tag = tag.substring(2);
+    }
+    if (tag.length() >= 2 && tag.startsWith("\"") && tag.endsWith("\"")) {
+      tag = tag.substring(1, tag.length() - 1);
+    }
+    return tag;
+  }
+
   @POST
   @Path("/{filename}")
+  @Consumes(MediaType.WILDCARD) // no request body
   public Response createTodo(@PathParam("filename") String filename) {
     if (filename == null || filename.isBlank()) {
       return Response.status(Response.Status.BAD_REQUEST).entity(new ErrorResponseDto("Filename must not be empty")).build();
@@ -183,11 +207,9 @@ public class TodoResource {
       TodoFileAnalyzer.addIcon(dto);
 
       // add the new file to the opened files in settings
-      TodoSettingsDto settings = settingsService.getSettings();
-      settings.openedFiles.add(filename);
-      settingsService.saveSettings();
+      settingsService.openFile(filename);
 
-      return Response.status(Response.Status.CREATED).entity(dto).build();
+      return Response.status(Response.Status.CREATED).entity(dto).tag(dto.version).build();
     }
     catch (IOException e) {
       return Response.status(Response.Status.INTERNAL_SERVER_ERROR).entity(new ErrorResponseDto("Failed to create todo: " + e.getMessage())).build();

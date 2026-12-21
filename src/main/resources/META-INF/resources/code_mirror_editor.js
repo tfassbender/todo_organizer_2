@@ -137,7 +137,7 @@ function toggleLinePrefix(cm, prefix) {
 }
 
 
-// Utility to escape regex special characters
+// Utility to escape regex special characters (also used by search.js)
 function escapeRegex(s) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
@@ -157,6 +157,11 @@ function debounce(func, delay) {
     clearTimeout(timeout);
     timeout = null;
     func();
+  };
+  // Drop a pending call, e.g. when the content it would save was just replaced
+  debounced.cancel = function() {
+    clearTimeout(timeout);
+    timeout = null;
   };
   return debounced;
 }

@@ -220,6 +220,39 @@ function showErrorModal(message) {
   errorModalOverlay.classList.remove("hidden");
 }
 
+// Asks whether to overwrite a file that was changed elsewhere. Resolves to 'overwrite' or 'reload'.
+// Closing the modal (e.g. with Escape) counts as 'reload', so nothing is overwritten without a decision.
+function showConflictModal(filename) {
+  const overlay = document.getElementById("conflict-modal-overlay");
+  document.getElementById("conflict-modal-message").textContent =
+    `"${filename}" was changed on another device or tab since you loaded it. ` +
+    "Keep your version (overwrites the other change) or load the other version (discards your recent edits)?";
+  overlay.classList.remove("hidden");
+
+  return new Promise(resolve => {
+    const overwriteBtn = document.getElementById("conflict-overwrite-btn");
+    const reloadBtn = document.getElementById("conflict-reload-btn");
+
+    const finish = choice => {
+      overwriteBtn.removeEventListener("click", onOverwrite);
+      reloadBtn.removeEventListener("click", onReload);
+      observer.disconnect();
+      overlay.classList.add("hidden");
+      resolve(choice);
+    };
+    const onOverwrite = () => finish("overwrite");
+    const onReload = () => finish("reload");
+    // closeAllModals() just hides the overlay
+    const observer = new MutationObserver(() => {
+      if (overlay.classList.contains("hidden")) finish("reload");
+    });
+
+    overwriteBtn.addEventListener("click", onOverwrite);
+    reloadBtn.addEventListener("click", onReload);
+    observer.observe(overlay, { attributes: true, attributeFilter: ["class"] });
+  });
+}
+
 function showOpenFileModal() {
   const fileListEl = document.getElementById("open-file-list");
   fileListEl.innerHTML = "";

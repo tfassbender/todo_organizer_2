@@ -10,4 +10,8 @@ public class TodoFileDto {
   public String filename;
   public String content;
   public String icon;
+  /**
+   * Hash of the content as it is stored on disk. Send it back in the If-Match header of a PUT to detect conflicting edits.
+   */
+  public String version;
 }
