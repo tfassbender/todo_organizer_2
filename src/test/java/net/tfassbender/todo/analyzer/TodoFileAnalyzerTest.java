@@ -21,6 +21,20 @@ class TodoFileAnalyzerTest {
     }
   }
 
+  /**
+   * A line written with a rule's prefix must be classified as that rule's type.
+   */
+  @Test
+  void thePrefixOfEveryRuleProducesItsType() {
+    for (var rule : TodoFileAnalyzer.getLineTypes().rules) {
+      assertEquals(rule.type, TodoFileAnalyzer.determineLineType(rule.prefix + "text"), "prefix '" + rule.prefix + "'");
+      // indented lines keep their type - except headlines, which must start at the beginning of the line
+      if (!rule.type.startsWith("headline")) {
+        assertEquals(rule.type, TodoFileAnalyzer.determineLineType("  " + rule.prefix + "text"), "indented prefix '" + rule.prefix + "'");
+      }
+    }
+  }
+
   @Test
   void everyRuleHasAnExample() {
     var lineTypes = TodoFileAnalyzer.getLineTypes();

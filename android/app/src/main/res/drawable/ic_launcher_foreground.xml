@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A checklist: two ticked lines and an open one, inside the adaptive icon's safe zone (66 of 108 dp). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:strokeWidth="4" android:strokeColor="#FF50FA7B" android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M34 40l4 4 8-8M34 58l4 4 8-8" />
+    <path android:strokeWidth="4" android:strokeColor="#FFF8F8F2" android:strokeLineCap="round"
+        android:pathData="M54 40h20M54 58h20M54 76h20" />
+    <path android:strokeWidth="4" android:strokeColor="#FFFF5555" android:strokeLineCap="round"
+        android:pathData="M40 68v6M40 80v0.5" />
+</vector>

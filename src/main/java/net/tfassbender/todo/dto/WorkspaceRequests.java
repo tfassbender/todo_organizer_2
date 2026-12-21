@@ -44,6 +44,11 @@ public final class WorkspaceRequests {
     public boolean hidden;
   }
 
+  public static class View {
+
+    public String view;
+  }
+
   public static class Order {
 
     public String workspaceId;

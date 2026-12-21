@@ -225,6 +225,9 @@
           "pattern" : {
             "type" : "string"
           },
+          "prefix" : {
+            "type" : "string"
+          },
           "cssClass" : {
             "type" : "string"
           }
@@ -288,6 +291,9 @@
               }
             }
           },
+          "preferredView" : {
+            "type" : "string"
+          },
           "openedFiles" : {
             "type" : "array",
             "items" : {
@@ -317,6 +323,14 @@
             "type" : "string"
           },
           "role" : {
+            "type" : "string"
+          }
+        }
+      },
+      "View" : {
+        "type" : "object",
+        "properties" : {
+          "view" : {
             "type" : "string"
           }
         }
@@ -456,6 +470,33 @@
           },
           "400" : {
             "description" : "Bad Request"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        }, {
+          "cookie" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/settings/view" : {
+      "put" : {
+        "summary" : "Choose the view the Android app opens files in",
+        "description" : "editor (styled text, the default) or hybrid (one row per line).",
+        "tags" : [ "Settings" ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/View"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "400" : {
+            "description" : "Unknown view"
           }
         },
         "security" : [ {

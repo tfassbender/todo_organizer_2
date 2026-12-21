@@ -294,6 +294,15 @@ class WorkspaceTodoResourceTest {
   }
 
   @Test
+  void thePreferredAndroidViewIsStored() {
+    given().get("/api/v1/settings").then().body("preferredView", is("editor"));
+    given().contentType(ContentType.JSON).body(Map.of("view", "hybrid")).put("/api/v1/settings/view").then() //
+            .statusCode(200).body("preferredView", is("hybrid"));
+    given().contentType(ContentType.JSON).body(Map.of("view", "table")).put("/api/v1/settings/view").then().statusCode(400);
+    given().contentType(ContentType.JSON).body(Map.of("view", "editor")).put("/api/v1/settings/view").then().statusCode(200);
+  }
+
+  @Test
   void thePersonalWorkspaceCantBeHidden() {
     given().contentType(ContentType.JSON).body(Map.of("workspaceId", "default", "hidden", true)) //
             .put("/api/v1/settings/hidden").then().statusCode(400);

@@ -82,6 +82,19 @@ public class SettingsResource {
   }
 
   @PUT
+  @Path("/view")
+  @Operation(summary = "Choose the view the Android app opens files in", description = "editor (styled text, the default) or hybrid (one row per line).")
+  @APIResponse(responseCode = "400", description = "Unknown view")
+  public TodoSettingsDto setView(WorkspaceRequests.View request) {
+    String view = request == null ? null : request.view;
+    if (!TodoSettingsDto.VIEW_EDITOR.equals(view) && !TodoSettingsDto.VIEW_HYBRID.equals(view)) {
+      throw new ApiException(Response.Status.BAD_REQUEST, "The view must be editor or hybrid");
+    }
+    settingsService.setPreferredView(userContext.getUserId(), view);
+    return get();
+  }
+
+  @PUT
   @Path("/order")
   @Operation(summary = "Store the sidebar order of a workspace's files")
   public TodoSettingsDto setOrder(WorkspaceRequests.Order request) {

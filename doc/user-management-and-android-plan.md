@@ -1,6 +1,6 @@
 # Plan: User Management, Sharing and Android App
 
-Status: phases 1 to 5 implemented (2026-12-21); next is phase 6 (Android MVP).
+Status: phases 1 to 6 implemented (2026-12-21); phase 7 (offline, 3-way merge, ...) is open.
 Related: [bugs-and-enhancements.md](bugs-and-enhancements.md), mockups in [mockups/](mockups/).
 
 ## Goals
@@ -190,4 +190,6 @@ the design is simpler, and a single server gains nothing from statelessness.
    [api/openapi.yaml](api/openapi.yaml); line type rules with examples at
    `/api/v1/line-types`)*
 6. **Android MVP:** login, file list, editor view, hybrid view, view setting.
+   *(done: [android/README.md](../android/README.md); creating and hiding files work in the app,
+   rename/copy/move/share and workspace management stay in the web app for now)*
 7. **Later:** offline mode, 3-way merge, trash/history, Android widgets.

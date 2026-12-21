@@ -20,6 +20,11 @@ cd build/quarkus-app && java -jar quarkus-run.jar
 Use the wrapper (Gradle 8.14): Quarkus 3.33 does not build with older Gradle versions
 such as a system-wide 8.7.
 
+Android app: a separate Gradle build in `android/` (own wrapper, Android Studio's JDK);
+commands and structure are in `android/README.md`. It loads the line type rules from the
+server and its unit tests read `src/main/resources/line-types.json`, so a rule change is
+tested there as well.
+
 `scripts/start-server.sh` / `scripts/stop-server.sh` wrap the production start.
 The app listens on `http://localhost:4711`.
 
@@ -59,8 +64,8 @@ The REST API is under `/api/v1` (plus `/auth`):
   `hidden` flag, hidden files without content, in the user's order), read, create,
   update (`PUT`, body `text/plain`, `If-Match`), delete, `/{file}/copy`,
   `/{file}/move` (rename = move within the workspace).
-- `rest/SettingsResource` — `/api/v1/settings`: hidden files/workspaces and the
-  sidebar order of the current user. `rest/VersionResource` — `/api/v1/version`,
+- `rest/SettingsResource` — `/api/v1/settings`: hidden files/workspaces, the
+  sidebar order and the Android app's default view (`preferredView`) of the current user. `rest/VersionResource` — `/api/v1/version`,
   `rest/LineTypesResource` — `/api/v1/line-types` (both public).
 - OpenAPI: `rest/TodoApiDefinition` (info, tags, security schemes) plus
   `@Operation`/`@APIResponse` on every endpoint. Served at `/api/v1/openapi`
@@ -140,8 +145,8 @@ CodeMirror, Font Awesome and SortableJS come from CDNs in `index.html`.
 
 Line type is decided by the line's prefix. The rules exist **once**, in
 `src/main/resources/line-types.json`: ordered regex patterns (a subset that works
-the same in Java, JS and Kotlin), the CSS class per type, and example lines with
-their expected type. `TodoFileAnalyzer` (icons) reads the file; the web editor
+the same in Java, JS and Kotlin), the prefix a client writes for each type, the CSS
+class per type, and example lines with their expected type. `TodoFileAnalyzer` (icons) reads the file; the web editor
 (`addHighlighting()`) and the Android app load it from `/api/v1/line-types`.
 `TodoFileAnalyzerTest` checks every example - add one when you add a rule.
 

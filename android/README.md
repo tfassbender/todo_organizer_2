@@ -1,0 +1,64 @@
+# TODO – Android app
+
+The native Android client of the TODO server: log in, the files of all workspaces, and two ways to edit a file. The
+agreed design is in `../doc/mockups` (B: text editor, C: list view).
+
+This is a **separate Gradle build** (not part of the server's build): open `android/` in Android Studio. Kotlin,
+Compose + Material 3, minSdk 31, targetSdk 36. English, dark only. Online only (no offline editing yet).
+
+## Commands
+
+Run from `android/` (with Android Studio's JDK, e.g. `JAVA_HOME="C:/Program Files/Android/Android Studio/jbr"`):
+
+```sh
+./gradlew installDebug           # debug app (…todo.debug, "TODO (Debug)") on the emulator / device
+./gradlew testDebugUnitTest      # unit tests
+./gradlew lintDebug
+./gradlew assembleRelease        # app/build/outputs/apk/release/app-release.apk
+```
+
+The debug app prefills the server address with the local dev server (`./gradlew quarkusDev` in the repo root). The
+emulator reaches it at `http://10.0.2.2:4711/` (the default). On a real device run `adb reverse tcp:4711 tcp:4711`
+and build with `-PdevServerUrl=http://localhost:4711/`. Plain HTTP only works for these local hosts in debug builds;
+the release build talks HTTPS only.
+
+## Structure
+
+`com.tfassbender.todo`:
+
+- `domain/` – plain Kotlin, unit-tested:
+  - `LineTypes` – the line type rules **loaded from the server** (`GET /api/v1/line-types`, the server's
+    `line-types.json`). The app has no own copy of the prefixes. The unit tests read
+    `../src/main/resources/line-types.json` and check every example, so the app can't drift from the server.
+  - `PrefixToggle` – the prefix buttons, same behavior as `toggleLinePrefix()` of the web editor.
+  - `TodoLines` – a file as lines with indentation, type and text for the list view. Only edited lines are written
+    again, so viewing a file never changes it.
+- `data/` – `remote/TodoApi` (OkHttp, kotlinx.serialization; the contract is `../doc/api/openapi.yaml`),
+  `SessionStore` (DataStore: server address, session token, per-file view switches) and `TokenCipher` (the token is
+  encrypted with an AES key of the Android Keystore).
+- `ui/` – `SessionViewModel` (server address → login → ready), `setup/` (connect, login, offline), `main/`
+  (`TodoViewModel`, the drawer with the files, the text editor, the list view), `theme/`.
+- `AppContainer` – manual dependency injection.
+
+Behavior worth knowing:
+
+- **Saving** works like the web app: every change is saved after 0.7 s with the file's `version` as `If-Match`. A
+  409 opens the conflict dialog (keep mine / load theirs), a 404 means the file was moved or deleted (the text stays
+  so it can be copied), a network error retries every 5 s. Switching files and leaving the app save first; coming
+  back reloads the open file if it wasn't edited here.
+- **Login**: `/auth/token` returns a Bearer token. A 401 on any request ends the session and shows the login again.
+  Registration and password reset open the web pages in the browser (they need the mail links anyway). With
+  `todo.auth.mode=none` there is no login.
+- **Views**: the default view is a per-user setting on the server (`PUT /api/v1/settings/view`, menu "Open all files
+  in this view"); switching a single file is remembered on the device.
+- **Viewers** get a read-only editor without the prefix bar. CodeMirror-like gotcha: `readOnly` only blocks typing,
+  so `TodoViewModel` also ignores programmatic changes for viewers.
+- The drawer is our own `SideDrawer`: Material's `ModalNavigationDrawer` left a strip of the closed drawer on screen.
+
+## Release
+
+1. Signing: `signing/` (gitignored, the repo is public) contains the keystore and `keystore.properties` with
+   `storeFile`, `storePassword`, `keyAlias` and `keyPassword` - the same setup as the owner's other apps. Every update
+   must be signed with the same key. Without `signing/` the release build is unsigned.
+2. Raise `appVersion` in `app/build.gradle.kts` (versionCode is derived from it), then `./gradlew assembleRelease`.
+3. The server must be version 3 or newer (`/api/v1`, `/api/v1/line-types`).

@@ -35,6 +35,10 @@ public class LineTypesDto {
      */
     public String pattern;
     /**
+     * What a client writes after the indentation to give a line this type, e.g. "! ".
+     */
+    public String prefix;
+    /**
      * CSS class of the web editor for this type.
      */
     public String cssClass;

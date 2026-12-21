@@ -1,0 +1,91 @@
+package com.tfassbender.todo.data
+
+import com.tfassbender.todo.data.remote.ApiError
+import com.tfassbender.todo.data.remote.ApiResult
+import com.tfassbender.todo.data.remote.TodoApi
+import kotlinx.coroutines.test.runTest
+import okhttp3.OkHttpClient
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+class TodoApiTest {
+    private val server = MockWebServer()
+    private var token: String? = "secret-token"
+    private lateinit var api: TodoApi
+
+    @Before
+    fun setUp() {
+        server.start()
+        api = TodoApi(server.url("/").toString(), OkHttpClient()) { token }
+    }
+
+    @After
+    fun tearDown() = server.shutdown()
+
+    @Test
+    fun `save sends the version, the token and the content`() = runTest {
+        server.enqueue(MockResponse().setBody("""{"filename":"a b","content":"x","icon":"icon_todo_small.png","version":"v2"}"""))
+
+        val result = api.save("ws-1", "a b", "x", "v1")
+
+        assertEquals("v2", (result as ApiResult.Success).value.version)
+        val request = server.takeRequest()
+        assertEquals("PUT", request.method)
+        assertEquals("/api/v1/workspaces/ws-1/todos/a%20b", request.path)
+        assertEquals("\"v1\"", request.getHeader("If-Match"))
+        assertEquals("Bearer secret-token", request.getHeader("Authorization"))
+        assertEquals("x", request.body.readUtf8())
+    }
+
+    @Test
+    fun `the save response of the server is understood, also with null fields`() = runTest {
+        // exactly what the server answers to PUT (hidden is only set in listings)
+        server.enqueue(MockResponse().setBody("""{"filename":"vtest","content":"x","icon":"icon_todo_small.png","version":"v2","hidden":null}"""))
+
+        val saved = (api.save("default", "vtest", "x", "v1") as ApiResult.Success).value
+        assertEquals("v2", saved.version)
+        assertEquals(false, saved.hidden)
+    }
+
+    @Test
+    fun `a stale version is a conflict, a moved file not found`() = runTest {
+        server.enqueue(MockResponse().setResponseCode(409).setBody("""{"errorMessage":"changed"}"""))
+        server.enqueue(MockResponse().setResponseCode(404).setBody("""{"errorMessage":"moved or deleted"}"""))
+
+        assertEquals(ApiError.Conflict("changed"), (api.save("w", "f", "x", "v1") as ApiResult.Failure).error)
+        assertEquals(ApiError.NotFound("moved or deleted"), (api.save("w", "f", "x", "v1") as ApiResult.Failure).error)
+    }
+
+    @Test
+    fun `without a token no Authorization header is sent`() = runTest {
+        token = null
+        server.enqueue(MockResponse().setBody("""{"authMode":"none"}"""))
+
+        val status = (api.status() as ApiResult.Success).value
+        assertEquals("none", status.authMode)
+        assertNull(server.takeRequest().getHeader("Authorization"))
+    }
+
+    @Test
+    fun `401 means logged out, an HTML page is unexpected`() = runTest {
+        server.enqueue(MockResponse().setResponseCode(401))
+        server.enqueue(MockResponse().setBody("<html>not a todo server</html>"))
+
+        assertEquals(ApiError.Unauthorized, (api.workspaces() as ApiResult.Failure).error)
+        assertEquals(ApiError.Unexpected, (api.workspaces() as ApiResult.Failure).error)
+    }
+
+    @Test
+    fun `server addresses are normalized`() {
+        assertEquals("https://todo.example.com/", TodoApi.normalizeServerUrl(" todo.example.com "))
+        assertEquals("http://10.0.2.2:4711/", TodoApi.normalizeServerUrl("http://10.0.2.2:4711"))
+        assertNull(TodoApi.normalizeServerUrl(""))
+        assertTrue(TodoApi.normalizeServerUrl("https://host/sub")!!.endsWith("/sub/"))
+    }
+}
