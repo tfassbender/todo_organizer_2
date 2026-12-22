@@ -218,6 +218,17 @@ public class AuthenticationResource {
     return message(Response.Status.OK, "Your password was changed. Please log in again on all devices.");
   }
 
+  @POST
+  @Path("/change-name")
+  @Operation(summary = "Change the display name", description = "The name the other members of shared workspaces see. The sessions stay valid.")
+  @SecurityRequirements({@SecurityRequirement(name = TodoApiDefinition.BEARER), @SecurityRequirement(name = TodoApiDefinition.COOKIE)})
+  @APIResponse(responseCode = "200", description = "The user with the new name", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = UserDto.class)))
+  @APIResponse(responseCode = "400", description = "The name is empty or longer than 100 characters")
+  public Response changeName(AuthRequests.DisplayName request) {
+    requireUsersMode();
+    return Response.ok(accountService.changeDisplayName(userContext.getAccount(), request == null ? null : request.displayName)).build();
+  }
+
   /**
    * Changes the password and ends all sessions, including this one.
    */

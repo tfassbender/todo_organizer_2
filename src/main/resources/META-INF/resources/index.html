@@ -231,12 +231,10 @@
 
 <div id="settings-modal-overlay" class="modal-overlay hidden">
     <div class="modal">
-        <div class="modal-title-row">
-            <h2>Settings</h2>
-            <div class="version-info">
-                Version <span id="app-version">…</span>
-                <a href="https://github.com/tfassbender/todo_organizer_2" target="_blank">GitHub</a>
-            </div>
+        <h2>Settings</h2>
+        <div class="version-info">
+            Version <span id="app-version">…</span> · by Tobias Faßbender ·
+            <a href="https://github.com/tfassbender/todo_organizer_2" target="_blank">GitHub</a>
         </div>
 
         <div class="modal-setting">
@@ -259,6 +257,15 @@
                     <i class="fas fa-power-off"></i> Log out all devices
                 </button>
             </div>
+
+            <details class="account-details">
+                <summary>Change name</summary>
+                <form id="change-name-form" class="account-form">
+                    <input type="text" name="displayName" autocomplete="name" maxlength="100" aria-label="Name" required/>
+                    <button type="submit">Change name</button>
+                    <span class="hint">Shown to people you share workspaces with.</span>
+                </form>
+            </details>
 
             <details class="account-details">
                 <summary>Change password</summary>

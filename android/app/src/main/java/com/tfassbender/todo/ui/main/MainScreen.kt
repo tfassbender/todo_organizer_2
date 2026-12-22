@@ -54,7 +54,7 @@ import com.tfassbender.todo.ui.theme.AppType
 import kotlinx.coroutines.launch
 
 private const val PAGE_SEARCH = "search"
-private const val PAGE_ACCOUNT = "account"
+private const val PAGE_SETTINGS = "settings"
 private const val PAGE_WORKSPACE = "workspace:" // followed by the id
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -122,8 +122,7 @@ fun MainScreen(container: AppContainer, session: SessionState.Ready, account: Se
         override fun newWorkspace() { newWorkspaceDialog = true }
         override fun search() { page = PAGE_SEARCH }
         override fun workspace(workspace: Workspace) { page = PAGE_WORKSPACE + workspace.id }
-        override fun account() { page = PAGE_ACCOUNT }
-        override fun changeServer() = leaving(account::changeServer)
+        override fun settings() { page = PAGE_SETTINGS }
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -174,8 +173,12 @@ fun MainScreen(container: AppContainer, session: SessionState.Ready, account: Se
                     },
                     onBack = back,
                 )
-                session.user == null -> Unit // the other pages need user management
-                current == PAGE_ACCOUNT -> AccountPage(account, session.user, session.api.serverUrl, ::leaving, back)
+                current == PAGE_SETTINGS -> SettingsPage(
+                    account, session.user, session.api.serverUrl, vm.serverVersion, ::leaving,
+                    onNameChanged = vm::reload, // the member lists show the name, too
+                    onBack = back,
+                )
+                session.user == null -> Unit // sharing needs user management
                 else -> WorkspacePage(vm, session.user, current.removePrefix(PAGE_WORKSPACE), back)
             }
         }

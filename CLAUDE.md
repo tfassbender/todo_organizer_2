@@ -76,7 +76,7 @@ The REST API is under `/api/v1` (plus `/auth`):
   (viewer < editor < owner). Non-members get 404, too low a role 403.
 - `rest/AuthenticationResource` — `/auth/*`: status (public, tells the frontend the
   mode), register, verify, resend-verification, login (cookie), token (Bearer, for
-  the app), logout, logout-all, forgot/reset/change-password, delete-account.
+  the app), logout, logout-all, forgot/reset/change-password, change-name, delete-account.
   Everything but `status` is 404 in mode `none`.
 - `rest/AuthenticationFilter` — in mode `users`, resolves the session from the
   `todo_session` cookie or `Authorization: Bearer` into the request-scoped

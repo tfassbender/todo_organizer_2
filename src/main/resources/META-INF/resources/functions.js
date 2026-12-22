@@ -233,6 +233,7 @@ function initTouchToolbarSetting() {
 
 function openSettingsModal() {
   document.getElementById("settings-modal-overlay").classList.remove("hidden");
+  showAccountStatus("", "");
   const showToolbar = localStorage.getItem("showTouchButtons") === "true";
   document.getElementById("touch-toolbar-toggle").checked = showToolbar;
 
@@ -255,6 +256,19 @@ function initAccountSection() {
   document.getElementById("logout-all-button").addEventListener("click", async () => {
     if (await showConfirmModal({ title: "Log out everywhere?", message: "You are logged out on all devices, including this one.", confirm: "Log out" })) {
       logout("/auth/logout-all");
+    }
+  });
+
+  document.getElementById("change-name-form").addEventListener("submit", async event => {
+    event.preventDefault();
+    const res = await postAccountRequest("/auth/change-name", Object.fromEntries(new FormData(event.target)));
+    if (res.ok) {
+      currentUser = await res.json();
+      showAccount(currentUser);
+      showAccountStatus("Your name was changed.", "success");
+      loadWorkspaces(); // the member lists show the name, too
+    } else {
+      showAccountStatus(await errorMessageOf(res), "error");
     }
   });
 
@@ -307,6 +321,7 @@ function showAccount(user) {
   document.getElementById("account-section").classList.remove("hidden");
   document.getElementById("account-name").textContent = user.displayName;
   document.getElementById("account-email").textContent = user.email;
+  document.querySelector('#change-name-form input[name="displayName"]').value = user.displayName;
   document.querySelector('#change-password-form input[name="email"]').value = user.email;
 }
 

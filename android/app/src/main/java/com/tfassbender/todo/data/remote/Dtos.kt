@@ -97,4 +97,7 @@ internal data class RoleRequest(val role: String)
 internal data class ChangePasswordRequest(val currentPassword: String, val newPassword: String)
 
 @Serializable
+internal data class DisplayNameRequest(val displayName: String)
+
+@Serializable
 internal data class PasswordRequest(val password: String)

@@ -19,7 +19,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,20 +28,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.tfassbender.todo.BuildConfig
 import com.tfassbender.todo.R
 import com.tfassbender.todo.data.remote.TodoFile
 import com.tfassbender.todo.data.remote.User
 import com.tfassbender.todo.data.remote.Workspace
 import com.tfassbender.todo.ui.theme.AppColors
 import com.tfassbender.todo.ui.theme.AppType
-
-private const val PROJECT_URL = "https://github.com/tfassbender/todo_organizer_2"
 
 /** Where the drawer leads to. */
 interface DrawerNavigation {
@@ -54,8 +49,7 @@ interface DrawerNavigation {
     fun newWorkspace()
     fun search()
     fun workspace(workspace: Workspace)
-    fun account()
-    fun changeServer()
+    fun settings()
 }
 
 /**
@@ -131,21 +125,7 @@ fun FileDrawer(vm: TodoViewModel, user: User?, navigation: DrawerNavigation) {
             Text("Edit visibility", style = AppType.body, modifier = Modifier.padding(start = 16.dp).weight(1f))
             Switch(checked = vm.showHidden, onCheckedChange = { vm.toggleShowHidden() })
         }
-        if (user != null) DrawerAction(R.drawable.ic_user, "Account", navigation::account)
-        else DrawerAction(R.drawable.ic_sync, "Change server", navigation::changeServer)
-        VersionInfo(vm.serverVersion)
-    }
-}
-
-@Composable
-private fun VersionInfo(serverVersion: String?) {
-    val uriHandler = LocalUriHandler.current
-    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            "App ${BuildConfig.VERSION_NAME}" + serverVersion?.let { " · Server $it" }.orEmpty(),
-            style = AppType.subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
-        )
-        TextButton(onClick = { uriHandler.openUri(PROJECT_URL) }) { Text("GitHub") }
+        DrawerAction(R.drawable.ic_settings, "Settings", navigation::settings)
     }
 }
 

@@ -183,6 +183,15 @@ public class AccountService {
   }
 
   /**
+   * Changes the name the other members of shared workspaces see. The sessions stay valid.
+   */
+  public synchronized UserDto changeDisplayName(UserAccountDto account, String displayName) {
+    account.displayName = validateDisplayName(displayName);
+    userStore.save(account);
+    return toDto(account);
+  }
+
+  /**
    * Deletes the account with all workspaces it owns. Members of those workspaces lose access.
    */
   public synchronized void deleteAccount(UserAccountDto account, String password) {

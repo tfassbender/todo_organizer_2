@@ -46,6 +46,11 @@ public final class AuthRequests {
     public String newPassword;
   }
 
+  public static class DisplayName {
+
+    public String displayName;
+  }
+
   public static class Password {
 
     public String password;

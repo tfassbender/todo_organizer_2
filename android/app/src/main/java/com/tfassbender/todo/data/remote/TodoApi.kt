@@ -45,6 +45,10 @@ class TodoApi(baseUrl: String, private val client: OkHttpClient, private val tok
     /** Ends all sessions of the user, including this one. */
     suspend fun logoutAll(): ApiResult<Unit> = send(post(url("auth", "logout-all"), ByteArray(0).toRequestBody())) { }
 
+    /** The name the other members of shared workspaces see. */
+    suspend fun changeName(displayName: String): ApiResult<User> =
+        send(post(url("auth", "change-name"), jsonBody(json.encodeToString(DisplayNameRequest(displayName))))) { json.decodeFromString(it) }
+
     /** Ends all sessions, including this one. 403 ([ApiError.Forbidden]): the current password is wrong. */
     suspend fun changePassword(currentPassword: String, newPassword: String): ApiResult<Unit> =
         send(post(url("auth", "change-password"), jsonBody(json.encodeToString(ChangePasswordRequest(currentPassword, newPassword))))) { }

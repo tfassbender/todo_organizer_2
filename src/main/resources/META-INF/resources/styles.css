@@ -542,20 +542,10 @@ body.read-only #editor-toolbar {
 
 /* settings */
 
-.modal-title-row {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-}
-
 .version-info {
+  margin: -10px 0 20px 0;
   color: var(--text-muted);
   font-size: 0.82rem;
-}
-
-.version-info a {
-  margin-left: 8px;
 }
 
 .modal-setting label {
@@ -608,6 +598,10 @@ body.read-only #editor-toolbar {
   display: block;
   margin-top: 10px;
   font-size: 0.9rem;
+}
+
+.auth-status.success {
+  color: var(--done);
 }
 
 .auth-status.error {

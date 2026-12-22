@@ -83,6 +83,16 @@ class TodoApiTest {
     }
 
     @Test
+    fun `changing the name returns the user`() = runTest {
+        server.enqueue(MockResponse().setBody("""{"id":"u1","email":"a@example.com","displayName":"New","role":"user"}"""))
+
+        assertEquals("New", (api.changeName("New") as ApiResult.Success).value.displayName)
+        val request = server.takeRequest()
+        assertEquals("POST /auth/change-name", "${request.method} ${request.path}")
+        assertEquals("""{"displayName":"New"}""", request.body.readUtf8())
+    }
+
+    @Test
     fun `members are managed by user id`() = runTest {
         server.enqueue(MockResponse().setResponseCode(201).setBody("{}"))
         server.enqueue(MockResponse().setBody("{}"))

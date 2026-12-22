@@ -187,6 +187,22 @@ class SessionViewModel(private val container: AppContainer) : ViewModel() {
     fun deleteAccount(password: String, onError: (String) -> Unit) =
         endSession("Your account was deleted.", onError) { it.deleteAccount(password) }
 
+    fun changeName(name: String, onDone: (error: String?) -> Unit) {
+        val ready = state as? SessionState.Ready ?: return
+        viewModelScope.launch {
+            when (val result = ready.api.changeName(name.trim())) {
+                is ApiResult.Success -> {
+                    (state as? SessionState.Ready)?.takeIf { it.api === ready.api }?.let { state = it.copy(user = result.value) }
+                    onDone(null)
+                }
+                is ApiResult.Failure -> {
+                    if (result.error == ApiError.Unauthorized) sessionExpired(ready.api)
+                    onDone(result.error.describe())
+                }
+            }
+        }
+    }
+
     /** Account requests that end all sessions of the user, also this one, if they succeed. */
     private fun endSession(info: String, onError: (String) -> Unit, request: suspend (TodoApi) -> ApiResult<Unit>) {
         val ready = state as? SessionState.Ready ?: return

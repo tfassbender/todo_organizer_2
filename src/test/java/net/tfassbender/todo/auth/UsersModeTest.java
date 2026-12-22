@@ -325,6 +325,20 @@ class UsersModeTest {
     login("change@example.com", "a new password").then().statusCode(200);
   }
 
+  @Test
+  void changeNameKeepsTheSession() {
+    String session = newVerifiedUser("name@example.com");
+
+    as(session).contentType(ContentType.JSON).body(Map.of("displayName", "  New Name ")) //
+            .post("/auth/change-name").then().statusCode(200).body("displayName", is("New Name"));
+    as(session).get("/auth/status").then().body("user.displayName", is("New Name"));
+    as(session).get("/api/v1/workspaces").then().statusCode(200).body("[0].members[0].displayName", is("New Name"));
+
+    as(session).contentType(ContentType.JSON).body(Map.of("displayName", " ")).post("/auth/change-name").then().statusCode(400);
+    as(session).contentType(ContentType.JSON).body(Map.of("displayName", "x".repeat(101))).post("/auth/change-name").then().statusCode(400);
+    given().contentType(ContentType.JSON).body(Map.of("displayName", "Nobody")).post("/auth/change-name").then().statusCode(401);
+  }
+
   // --- account deletion ---
 
   @Test

@@ -39,7 +39,7 @@ the release build talks HTTPS only.
   encrypted with an AES key of the Android Keystore).
 - `ui/` – `SessionViewModel` (server address → login → ready, account requests), `setup/` (connect, login, offline),
   `main/` (`TodoViewModel`, the drawer with the files, the text editor, the list view, the file dialogs, and the
-  full-screen pages for search, a workspace and the account), `theme/`.
+  full-screen pages for search, a workspace and the settings), `theme/`.
 - `AppContainer` – manual dependency injection.
 
 Behavior worth knowing:

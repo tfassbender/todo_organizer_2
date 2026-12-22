@@ -58,6 +58,14 @@
           }
         }
       },
+      "DisplayName" : {
+        "type" : "object",
+        "properties" : {
+          "displayName" : {
+            "type" : "string"
+          }
+        }
+      },
       "Email" : {
         "type" : "object",
         "properties" : {
@@ -1148,6 +1156,43 @@
           },
           "400" : {
             "description" : "Bad Request"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        }, {
+          "cookie" : [ ]
+        } ]
+      }
+    },
+    "/auth/change-name" : {
+      "post" : {
+        "summary" : "Change the display name",
+        "description" : "The name the other members of shared workspaces see. The sessions stay valid.",
+        "tags" : [ "Auth" ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/DisplayName"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "The user with the new name",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UserDto"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "The name is empty or longer than 100 characters"
           }
         },
         "security" : [ {

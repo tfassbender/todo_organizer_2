@@ -45,6 +45,8 @@ object AppType {
     val subtitle = TextStyle(fontSize = 13.sp, color = AppColors.textMuted)
     val body = TextStyle(fontSize = 16.sp, lineHeight = 22.sp, color = AppColors.text)
     val small = TextStyle(fontSize = 14.sp, lineHeight = 19.sp, color = AppColors.textMuted)
+    /** A headline on a page with several sections. */
+    val headline = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, color = AppColors.accent)
     val section = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold, color = AppColors.accent)
 }
 
