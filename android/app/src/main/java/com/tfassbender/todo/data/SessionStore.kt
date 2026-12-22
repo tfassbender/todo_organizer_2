@@ -8,8 +8,8 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import kotlinx.coroutines.flow.first
 
 /**
- * What the app keeps between starts: the server address, the session token (encrypted) and the files the user
- * switched to the other view.
+ * What the app keeps between starts: the server address, the session token (encrypted), the files the user
+ * switched to the other view and the collapsed workspaces.
  */
 class SessionStore(private val dataStore: DataStore<Preferences>, private val cipher: TokenCipher) {
 
@@ -40,9 +40,17 @@ class SessionStore(private val dataStore: DataStore<Preferences>, private val ci
         }
     }
 
+    /** Ids of the workspaces whose files are folded away in the drawer. */
+    suspend fun collapsedWorkspaces(): Set<String> = dataStore.data.first()[COLLAPSED_WORKSPACES] ?: emptySet()
+
+    suspend fun setCollapsedWorkspaces(ids: Set<String>) {
+        dataStore.edit { it[COLLAPSED_WORKSPACES] = ids }
+    }
+
     private companion object {
         val SERVER_URL = stringPreferencesKey("server_url")
         val TOKEN = stringPreferencesKey("session_token")
         val SWITCHED_FILES = stringSetPreferencesKey("switched_files")
+        val COLLAPSED_WORKSPACES = stringSetPreferencesKey("collapsed_workspaces")
     }
 }

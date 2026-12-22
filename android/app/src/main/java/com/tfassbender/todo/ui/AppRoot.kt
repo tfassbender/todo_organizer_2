@@ -22,16 +22,10 @@ fun AppRoot(container: AppContainer) {
         Box(Modifier.fillMaxSize().background(AppColors.bg)) {
             when (val state = session.state) {
                 SessionState.Starting -> LoadingScreen()
-                is SessionState.Setup -> SetupScreen(state, session::connect)
+                is SessionState.Setup -> SetupScreen(state, session::connect, session::cancelSetup)
                 is SessionState.Offline -> OfflineScreen(state, session::retry, session::changeServer)
                 is SessionState.Login -> LoginScreen(state, session::login, session::changeServer)
-                is SessionState.Ready -> MainScreen(
-                    container = container,
-                    session = state,
-                    onLogout = session::logout,
-                    onChangeServer = session::changeServer,
-                    onSessionExpired = session::sessionExpired,
-                )
+                is SessionState.Ready -> MainScreen(container = container, session = state, account = session)
             }
         }
     }

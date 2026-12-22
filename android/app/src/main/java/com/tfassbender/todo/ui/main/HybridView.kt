@@ -74,6 +74,13 @@ fun HybridView(vm: TodoViewModel, modifier: Modifier = Modifier) {
     var added by rememberSaveable(vm.open?.key, vm.contentGeneration) { mutableStateOf<Int?>(null) }
     val listState = rememberLazyListState()
 
+    // after opening a search result: scroll to its line
+    LaunchedEffect(vm.jumpLine) {
+        val line = vm.jumpLine ?: return@LaunchedEffect
+        listState.scrollToItem((line - 2).coerceAtLeast(0))
+        vm.jumpDone()
+    }
+
     LazyColumn(modifier.fillMaxWidth(), state = listState) {
         itemsIndexed(lines) { index, line ->
             if (editing == index && !vm.readOnly) {

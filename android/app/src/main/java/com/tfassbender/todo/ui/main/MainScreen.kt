@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -19,6 +20,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -35,6 +37,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -43,90 +46,156 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tfassbender.todo.AppContainer
 import com.tfassbender.todo.R
+import com.tfassbender.todo.data.remote.Workspace
 import com.tfassbender.todo.ui.SessionState
+import com.tfassbender.todo.ui.SessionViewModel
 import com.tfassbender.todo.ui.theme.AppColors
 import com.tfassbender.todo.ui.theme.AppType
 import kotlinx.coroutines.launch
 
+private const val PAGE_SEARCH = "search"
+private const val PAGE_ACCOUNT = "account"
+private const val PAGE_WORKSPACE = "workspace:" // followed by the id
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MainScreen(
-    container: AppContainer,
-    session: SessionState.Ready,
-    onLogout: () -> Unit,
-    onChangeServer: () -> Unit,
-    onSessionExpired: () -> Unit,
-) {
+fun MainScreen(container: AppContainer, session: SessionState.Ready, account: SessionViewModel) {
     val vm: TodoViewModel = viewModel(
-        key = "${session.api.serverUrl}|${session.user?.id}",
-        factory = TodoViewModel.factory(session.api, session.lineTypes, container.sessionStore, onSessionExpired),
+        key = "${session.connection}|${session.user?.id}",
+        factory = TodoViewModel.factory(session.api, session.lineTypes, container.sessionStore, onSessionExpired = { account.sessionExpired(session.api) }),
     )
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { vm.onAppPaused() }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.onAppResumed() }
 
     var drawerOpen by rememberSaveable { mutableStateOf(false) }
+    var page by rememberSaveable { mutableStateOf<String?>(null) }
     val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
     var newFileDialog by remember { mutableStateOf(false) }
+    var newWorkspaceDialog by remember { mutableStateOf(false) }
+    var fileDialog by remember { mutableStateOf<FileDialogRequest?>(null) }
+    var deleteRequest by remember { mutableStateOf<OpenFile?>(null) }
+    var leaveUnsaved by remember { mutableStateOf<(() -> Unit)?>(null) }
+
+    /** Saves before an action that ends the session or leaves the server; asks if that doesn't work. */
+    fun leaving(action: () -> Unit) {
+        scope.launch {
+            when {
+                vm.flush() -> action()
+                vm.conflict -> Unit // its dialog is open and has to be answered first
+                else -> leaveUnsaved = action
+            }
+        }
+    }
 
     LaunchedEffect(vm.message) {
         vm.message?.let {
-            snackbar.showSnackbar(it)
+            snackbar.showSnackbar(it, duration = if (it.length > 60) SnackbarDuration.Long else SnackbarDuration.Short)
             vm.message = null
         }
     }
+    // the editor's keyboard would cover the lower part of the drawer
+    val focusManager = LocalFocusManager.current
+    LaunchedEffect(drawerOpen) { if (drawerOpen) focusManager.clearFocus() }
+
     // nothing to show yet: let the user pick a file
     LaunchedEffect(vm.loading, vm.open) {
         if (!vm.loading && vm.open == null) drawerOpen = true
     }
 
-    SideDrawer(
-        open = drawerOpen,
-        onClose = { drawerOpen = false },
-        drawer = {
-            FileDrawer(
-                vm = vm,
-                user = session.user,
-                onOpen = { ws, filename ->
-                    vm.openFile(ws, filename)
-                    drawerOpen = false
+    val navigation = object : DrawerNavigation {
+        override fun openFile(workspace: Workspace, filename: String) {
+            vm.openFile(workspace, filename)
+            drawerOpen = false
+        }
+        override fun fileDialog(mode: FileDialogMode, workspace: Workspace, filename: String) {
+            fileDialog = FileDialogRequest(mode, workspace, filename)
+        }
+        override fun deleteFile(workspace: Workspace, filename: String) {
+            deleteRequest = OpenFile(workspace, filename)
+        }
+        override fun newFile() { newFileDialog = true }
+        override fun newWorkspace() { newWorkspaceDialog = true }
+        override fun search() { page = PAGE_SEARCH }
+        override fun workspace(workspace: Workspace) { page = PAGE_WORKSPACE + workspace.id }
+        override fun account() { page = PAGE_ACCOUNT }
+        override fun changeServer() = leaving(account::changeServer)
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        SideDrawer(
+            open = drawerOpen,
+            onClose = { drawerOpen = false },
+            drawer = { FileDrawer(vm, session.user, navigation) },
+        ) {
+            Scaffold(
+                containerColor = AppColors.bg,
+                topBar = {
+                    TopAppBar(
+                        colors = TopAppBarDefaults.topAppBarColors(containerColor = AppColors.bg),
+                        navigationIcon = {
+                            IconButton(onClick = { drawerOpen = true }) {
+                                Icon(painterResource(R.drawable.ic_menu), contentDescription = "Files")
+                            }
+                        },
+                        title = { TopBarTitle(vm) },
+                        actions = {
+                            TopBarActions(vm, onSearch = { page = PAGE_SEARCH }, onLogout = { leaving(account::logout) }, loggedIn = session.user != null)
+                        },
+                    )
                 },
-                onNewFile = { newFileDialog = true },
-                onLogout = onLogout,
-                onChangeServer = onChangeServer,
-            )
-        },
-    ) {
-        Scaffold(
-            containerColor = AppColors.bg,
-            snackbarHost = { SnackbarHost(snackbar) },
-            topBar = {
-                TopAppBar(
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = AppColors.bg),
-                    navigationIcon = {
-                        IconButton(onClick = { drawerOpen = true }) {
-                            Icon(painterResource(R.drawable.ic_menu), contentDescription = "Files")
-                        }
-                    },
-                    title = { TopBarTitle(vm) },
-                    actions = { TopBarActions(vm, onLogout = onLogout, loggedIn = session.user != null) },
-                )
-            },
-        ) { padding ->
-            Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()) {
-                StatusBanner(vm)
-                val file = vm.open
-                when {
-                    vm.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-                    file == null -> EmptyState()
-                    vm.hybrid -> HybridView(vm, Modifier.weight(1f))
-                    else -> EditorWithToolbar(vm, Modifier.weight(1f))
+            ) { padding ->
+                Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()) {
+                    StatusBanner(vm)
+                    val file = vm.open
+                    when {
+                        vm.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                        file == null -> EmptyState()
+                        vm.hybrid -> HybridView(vm, Modifier.weight(1f))
+                        else -> EditorWithToolbar(vm, Modifier.weight(1f))
+                    }
                 }
             }
         }
+
+        page?.let { current ->
+            val back = { page = null }
+            when {
+                current == PAGE_SEARCH -> SearchPage(
+                    vm,
+                    onOpen = {
+                        vm.openFile(it.workspace, it.filename, it.hit.lineIndex)
+                        page = null
+                        drawerOpen = false
+                    },
+                    onBack = back,
+                )
+                session.user == null -> Unit // the other pages need user management
+                current == PAGE_ACCOUNT -> AccountPage(account, session.user, session.api.serverUrl, ::leaving, back)
+                else -> WorkspacePage(vm, session.user, current.removePrefix(PAGE_WORKSPACE), back)
+            }
+        }
+
+        // above the drawer and the pages, because their actions show messages, too
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).safeDrawingPadding())
     }
 
-    if (vm.conflict) ConflictDialog(vm.open?.filename.orEmpty(), vm::resolveConflict)
     if (newFileDialog) NewFileDialog(vm, onDismiss = { newFileDialog = false })
+    if (newWorkspaceDialog) {
+        NewWorkspaceDialog(vm, onCreated = { page = PAGE_WORKSPACE + it.id }, onDismiss = { newWorkspaceDialog = false })
+    }
+    fileDialog?.let { FileDialog(vm, session.user, it, onDismiss = { fileDialog = null }) }
+    deleteRequest?.let {
+        DeleteFileDialog(it.workspace, it.filename, session.user, onDelete = { vm.deleteFile(it.workspace, it.filename) }, onDismiss = { deleteRequest = null })
+    }
+    leaveUnsaved?.let { action ->
+        ConfirmDialog(
+            "Unsaved changes", "Your last changes to \"${vm.open?.filename.orEmpty()}\" couldn't be saved. If you continue, they are lost.", "Continue",
+            onConfirm = { vm.discardChanges(); action() }, onDismiss = { leaveUnsaved = null },
+        )
+    }
+    // last, so that it is above the other dialogs
+    if (vm.conflict) ConflictDialog(vm.open?.filename.orEmpty(), vm::resolveConflict)
 }
 
 @Composable
@@ -135,13 +204,13 @@ private fun TopBarTitle(vm: TodoViewModel) {
     Column {
         Text(file?.filename ?: "TODO", style = AppType.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (file != null) {
-            Text(if (file.workspace.personal) "Personal" else file.workspace.name, style = AppType.subtitle, maxLines = 1)
+            Text(file.workspace.label, style = AppType.subtitle, maxLines = 1)
         }
     }
 }
 
 @Composable
-private fun TopBarActions(vm: TodoViewModel, onLogout: () -> Unit, loggedIn: Boolean) {
+private fun TopBarActions(vm: TodoViewModel, onSearch: () -> Unit, onLogout: () -> Unit, loggedIn: Boolean) {
     val file = vm.open
     if (file != null && !vm.readOnly) {
         if (vm.hybrid) {
@@ -166,6 +235,11 @@ private fun TopBarActions(vm: TodoViewModel, onLogout: () -> Unit, loggedIn: Boo
             )
         }
         DropdownMenuItem(
+            text = { Text("Search") },
+            leadingIcon = { Icon(painterResource(R.drawable.ic_search), null) },
+            onClick = { menu = false; onSearch() },
+        )
+        DropdownMenuItem(
             text = { Text("Reload") },
             leadingIcon = { Icon(painterResource(R.drawable.ic_sync), null) },
             onClick = { menu = false; scope.launch { vm.flush(); vm.onAppResumed() } },
@@ -174,7 +248,7 @@ private fun TopBarActions(vm: TodoViewModel, onLogout: () -> Unit, loggedIn: Boo
             DropdownMenuItem(
                 text = { Text("Log out") },
                 leadingIcon = { Icon(painterResource(R.drawable.ic_logout), null) },
-                onClick = { menu = false; scope.launch { vm.flush(); onLogout() } },
+                onClick = { menu = false; onLogout() },
             )
         }
     }

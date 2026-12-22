@@ -28,7 +28,18 @@ data class Workspace(
     val hidden: Boolean = false,
     val members: List<Member> = emptyList(),
 ) {
-    val canEdit get() = role == "owner" || role == "editor"
+    val isOwner get() = role == ROLE_OWNER
+    val canEdit get() = role == ROLE_OWNER || role == ROLE_EDITOR
+
+    /** How the workspace is called in the UI. */
+    val label get() = if (personal) "Personal" else name
+
+    companion object {
+        const val ROLE_OWNER = "owner"
+        const val ROLE_EDITOR = "editor"
+        const val ROLE_VIEWER = "viewer"
+        val ROLES = listOf(ROLE_OWNER, ROLE_EDITOR, ROLE_VIEWER)
+    }
 }
 
 @Serializable
@@ -63,3 +74,24 @@ internal data class HiddenRequest(val workspaceId: String, val filename: String?
 
 @Serializable
 internal data class ViewRequest(val view: String)
+
+@Serializable
+internal data class OrderRequest(val workspaceId: String, val filenames: List<String>)
+
+@Serializable
+internal data class TargetRequest(val targetWorkspace: String, val targetFilename: String)
+
+@Serializable
+internal data class NameRequest(val name: String)
+
+@Serializable
+internal data class MemberRequest(val email: String, val role: String)
+
+@Serializable
+internal data class RoleRequest(val role: String)
+
+@Serializable
+internal data class ChangePasswordRequest(val currentPassword: String, val newPassword: String)
+
+@Serializable
+internal data class PasswordRequest(val password: String)

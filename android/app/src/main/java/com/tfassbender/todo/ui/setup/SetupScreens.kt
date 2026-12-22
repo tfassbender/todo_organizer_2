@@ -1,6 +1,7 @@
 package com.tfassbender.todo.ui.setup
 
 import android.content.Intent
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -63,7 +64,7 @@ fun LoadingScreen() {
 }
 
 @Composable
-fun SetupScreen(state: SessionState.Setup, onConnect: (String) -> Unit) {
+fun SetupScreen(state: SessionState.Setup, onConnect: (String) -> Unit, onCancel: () -> Unit) {
     var url by rememberSaveable(state.url) { mutableStateOf(state.url) }
     CenteredCard("Connect to your server", "The address you open the TODO web app at.") {
         OutlinedTextField(
@@ -75,6 +76,10 @@ fun SetupScreen(state: SessionState.Setup, onConnect: (String) -> Unit) {
         Message(state.error, AppColors.error)
         Button(onClick = { onConnect(url) }, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) {
             if (state.busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Text("Connect")
+        }
+        if (state.canCancel) {
+            BackHandler(onBack = onCancel)
+            TextButton(onClick = onCancel, enabled = !state.busy) { Text("Cancel") }
         }
     }
 }

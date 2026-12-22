@@ -17,10 +17,13 @@ import com.tfassbender.todo.data.remote.TodoApi
 import com.tfassbender.todo.data.remote.TodoFile
 import com.tfassbender.todo.data.remote.Workspace
 import com.tfassbender.todo.data.remote.describe
+import com.tfassbender.todo.domain.FileOrder
 import com.tfassbender.todo.domain.LineTypes
 import com.tfassbender.todo.domain.PrefixToggle
 import com.tfassbender.todo.domain.TodoLine
+import com.tfassbender.todo.domain.SearchHit
 import com.tfassbender.todo.domain.TodoLines
+import com.tfassbender.todo.domain.TodoSearch
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -32,6 +35,19 @@ data class WorkspaceFiles(val workspace: Workspace, val files: List<TodoFile>)
 data class OpenFile(val workspace: Workspace, val filename: String) {
     val key get() = "${workspace.id}/$filename"
 }
+
+/** Where a file is copied or moved to. */
+sealed interface TransferTarget {
+    data class Existing(val workspace: Workspace) : TransferTarget
+
+    /** Creates the workspace first and adds a member, if [email] isn't blank. */
+    data class New(val name: String, val email: String, val role: String) : TransferTarget
+}
+
+/** [created]: the new workspace - it stays when copying or moving into it failed, so a retry must use it. */
+data class TransferResult(val error: String?, val nameTaken: Boolean = false, val created: Workspace? = null)
+
+data class SearchResult(val workspace: Workspace, val filename: String, val hit: SearchHit)
 
 enum class SaveState { Saved, Pending, Saving, Offline, Gone }
 
@@ -56,6 +72,10 @@ class TodoViewModel(
     var showHidden by mutableStateOf(false)
         private set
 
+    /** Ids of the workspaces whose files are folded away. */
+    var collapsed by mutableStateOf<Set<String>>(emptySet())
+        private set
+
     var open by mutableStateOf<OpenFile?>(null)
         private set
     var editor by mutableStateOf(TextFieldValue(""))
@@ -69,6 +89,10 @@ class TodoViewModel(
 
     /** Grows whenever the content is replaced from the server, so line-based UI state (an open edit card) resets. */
     var contentGeneration by mutableStateOf(0)
+        private set
+
+    /** The line (index) the view should scroll to, after opening a search result. */
+    var jumpLine by mutableStateOf<Int?>(null)
         private set
 
     /** A short message for the snackbar. */
@@ -94,6 +118,7 @@ class TodoViewModel(
     init {
         viewModelScope.launch {
             switched = store.switchedFiles()
+            collapsed = store.collapsedWorkspaces()
             refresh(openFirst = true)
         }
     }
@@ -136,21 +161,32 @@ class TodoViewModel(
         .filter { !it.workspace.hidden }
         .flatMap { ws -> ws.files.filter { !it.hidden }.map { ws.workspace to it } }
 
-    fun openFile(workspace: Workspace, filename: String) {
+    /** Opens a file, and with [line] (index) scrolls to that line. */
+    fun openFile(workspace: Workspace, filename: String, line: Int? = null) {
         if (conflict) return
-        viewModelScope.launch {
-            flush()
-            load(workspace, filename)
-        }
+        viewModelScope.launch { switchTo(workspace, filename, line) }
     }
 
-    private suspend fun load(workspace: Workspace, filename: String) {
+    private suspend fun switchTo(workspace: Workspace, filename: String, line: Int? = null) {
+        flush()
+        // loading another file now would throw the unsaved text away
+        if (conflict) return
+        if (saveState == SaveState.Offline) {
+            message = UNSAVED
+            return
+        }
+        load(workspace, filename, line)
+    }
+
+    private suspend fun load(workspace: Workspace, filename: String, line: Int? = null) {
         when (val result = api.file(workspace.id, filename)) {
             is ApiResult.Failure -> handle(result.error)
             is ApiResult.Success -> {
                 open = OpenFile(workspace, filename)
                 contentGeneration++
-                editor = TextFieldValue(result.value.content.orEmpty(), TextRange(firstLineEnd(result.value.content.orEmpty())))
+                val content = result.value.content.orEmpty()
+                editor = TextFieldValue(content, TextRange(lineEnd(content, line ?: 0)))
+                jumpLine = line
                 version = result.value.version
                 dirty = false
                 saveState = SaveState.Saved
@@ -181,17 +217,198 @@ class TodoViewModel(
         }
     }
 
+    /** Hides or shows a whole workspace. */
+    fun setWorkspaceHidden(workspace: Workspace, hidden: Boolean, onDone: (error: String?) -> Unit = { message = it }) =
+        change(onDone) { api.setHidden(workspace.id, null, hidden) }
+
+    /** Stores the order of the files as shown in the drawer. */
+    fun reorder(workspace: Workspace, shown: List<String>) {
+        val files = workspaces.firstOrNull { it.workspace.id == workspace.id }?.files ?: return
+        val order = FileOrder.complete(shown, files.map { it.filename })
+        if (order == files.map { it.filename }) return
+        workspaces = workspaces.map { ws ->
+            if (ws.workspace.id == workspace.id) ws.copy(files = ws.files.sortedBy { order.indexOf(it.filename) }) else ws
+        }
+        viewModelScope.launch {
+            val result = api.setOrder(workspace.id, order)
+            if (result is ApiResult.Failure) {
+                handle(result.error)
+                refresh()
+            }
+        }
+    }
+
+    fun toggleCollapsed(workspace: Workspace) {
+        collapsed = if (workspace.id in collapsed) collapsed - workspace.id else collapsed + workspace.id
+        viewModelScope.launch { store.setCollapsedWorkspaces(collapsed) }
+    }
+
+    fun deleteFile(workspace: Workspace, filename: String) {
+        viewModelScope.launch {
+            // the server keeps the last state in its backup, so save it first
+            if (isOpen(workspace, filename)) flush()
+            if (conflict) return@launch
+            val result = saveMutex.withLock {
+                api.delete(workspace.id, filename).also {
+                    if (it is ApiResult.Success && isOpen(workspace, filename)) closeFile()
+                }
+            }
+            if (result is ApiResult.Failure) handle(result.error)
+            else setSwitched("${workspace.id}/$filename", false)
+            refresh()
+        }
+    }
+
+    /**
+     * Copies, renames (same workspace) or moves a file. An open file stays open under its new name or in its new
+     * workspace; a copy, or a file that went to another workspace, is opened.
+     */
+    fun transfer(source: Workspace, filename: String, copy: Boolean, target: TransferTarget, targetFilename: String, onDone: (TransferResult) -> Unit) {
+        viewModelScope.launch {
+            if (isOpen(source, filename) && !flush()) {
+                onDone(TransferResult(UNSAVED))
+                return@launch
+            }
+
+            var created: Workspace? = null
+            var memberError: String? = null
+            val workspace = when (target) {
+                is TransferTarget.Existing -> target.workspace
+                is TransferTarget.New -> when (val result = api.createWorkspace(target.name.trim())) {
+                    is ApiResult.Failure -> {
+                        onDone(TransferResult(describe(result.error)))
+                        return@launch
+                    }
+                    is ApiResult.Success -> {
+                        val email = target.email.trim()
+                        if (email.isNotEmpty()) {
+                            // the file goes there anyway, the member can be added on the workspace page
+                            (api.addMember(result.value.id, email, target.role) as? ApiResult.Failure)?.let {
+                                memberError = "\"${result.value.name}\" was created, but $email couldn't be added: ${it.error.describe()}"
+                            }
+                        }
+                        result.value.also { created = it }
+                    }
+                }
+            }
+
+            // no save may run while the file changes its place
+            val result = saveMutex.withLock {
+                if (copy) api.copy(source.id, filename, workspace.id, targetFilename.trim())
+                else api.move(source.id, filename, workspace.id, targetFilename.trim()).also {
+                    if (it is ApiResult.Success && isOpen(source, filename)) {
+                        open = OpenFile(workspace, it.value.filename)
+                        version = it.value.version ?: version
+                    }
+                }
+            }
+            if (memberError != null) message = memberError
+            when (result) {
+                is ApiResult.Failure -> {
+                    val error = describe(result.error)
+                    refresh()
+                    onDone(TransferResult(error, nameTaken = result.error is ApiError.Conflict, created = created))
+                }
+                is ApiResult.Success -> {
+                    val oldKey = "${source.id}/$filename"
+                    if (!copy && oldKey in switched) {
+                        setSwitched(oldKey, false)
+                        setSwitched("${workspace.id}/${result.value.filename}", true)
+                    }
+                    refresh()
+                    onDone(TransferResult(null, created = created))
+                    if ((copy || workspace.id != source.id) && !isOpen(workspace, result.value.filename)) {
+                        switchTo(workspace, result.value.filename)
+                    }
+                }
+            }
+        }
+    }
+
+    // --- workspaces ---
+
+    fun createWorkspace(name: String, onDone: (created: Workspace?, error: String?) -> Unit) {
+        viewModelScope.launch {
+            when (val result = api.createWorkspace(name.trim())) {
+                is ApiResult.Failure -> onDone(null, describe(result.error))
+                is ApiResult.Success -> {
+                    refresh()
+                    onDone(result.value, null)
+                }
+            }
+        }
+    }
+
+    fun renameWorkspace(workspace: Workspace, name: String, onDone: (error: String?) -> Unit) =
+        change(onDone) { api.renameWorkspace(workspace.id, name.trim()) }
+
+    fun addMember(workspace: Workspace, email: String, role: String, onDone: (error: String?) -> Unit) =
+        change(onDone) { api.addMember(workspace.id, email.trim(), role) }
+
+    fun changeRole(workspace: Workspace, userId: String, role: String, onDone: (error: String?) -> Unit) =
+        change(onDone) { api.changeRole(workspace.id, userId, role) }
+
+    fun removeMember(workspace: Workspace, userId: String, onDone: (error: String?) -> Unit) =
+        change(onDone) { api.removeMember(workspace.id, userId) }
+
+    /** Leaves a workspace: the user removes themselves. */
+    fun leaveWorkspace(workspace: Workspace, userId: String, onDone: (error: String?) -> Unit) = change(onDone) {
+        if (open?.workspace?.id == workspace.id && !flush()) {
+            onDone(UNSAVED)
+            return@change null
+        }
+        api.removeMember(workspace.id, userId).also { if (it is ApiResult.Success) closeFileOf(workspace) }
+    }
+
+    fun deleteWorkspace(workspace: Workspace, onDone: (error: String?) -> Unit) = change(onDone) {
+        api.deleteWorkspace(workspace.id).also { if (it is ApiResult.Success) closeFileOf(workspace) }
+    }
+
+    /** Runs a request that changes the workspace list, then reloads it. Null: nothing was sent. */
+    private fun change(onDone: (error: String?) -> Unit, request: suspend () -> ApiResult<*>?) {
+        viewModelScope.launch {
+            val result = request() ?: return@launch
+            val error = (result as? ApiResult.Failure)?.let { describe(it.error) }
+            refresh()
+            onDone(error)
+        }
+    }
+
+    private fun closeFileOf(workspace: Workspace) {
+        if (open?.workspace?.id == workspace.id) closeFile()
+    }
+
+    private fun isOpen(workspace: Workspace, filename: String) = open?.key == "${workspace.id}/$filename"
+
+    // --- search ---
+
+    fun reload() {
+        viewModelScope.launch { refresh() }
+    }
+
+    /** Searches the visible files of all workspaces, as of the last refresh - the open file with its current text. */
+    fun search(query: String): List<SearchResult> = visibleFiles().flatMap { (ws, file) ->
+        val content = if (isOpen(ws, file.filename)) editor.text else file.content.orEmpty()
+        TodoSearch.find(content, query).map { SearchResult(ws, file.filename, it) }
+    }
+
+    fun jumpDone() {
+        jumpLine = null
+    }
+
     fun toggleShowHidden() {
         showHidden = !showHidden
     }
 
-    private fun closeFile(reason: String) {
+    private fun closeFile(reason: String? = null) {
+        saveJob?.cancel()
         open = null
+        conflict = false
         editor = TextFieldValue("")
         version = null
         dirty = false
         saveState = SaveState.Saved
-        message = reason
+        if (reason != null) message = reason
     }
 
     // --- editing ---
@@ -276,15 +493,24 @@ class TodoViewModel(
         saveJob?.cancel()
         saveJob = viewModelScope.launch {
             delay(delayMs)
-            save()
+            // in its own job: cancelling saveJob must only stop the waiting. A request that is cancelled may still
+            // be stored by the server, and without its new version the next save would end in a conflict.
+            viewModelScope.launch { save() }
         }
     }
 
-    /** Saves what is pending now (before switching files, when the app goes to the background). */
-    suspend fun flush() {
+    /**
+     * Saves what is pending now (before switching files, when the app goes to the background). Returns false if there
+     * are still unsaved changes, because saving failed.
+     */
+    suspend fun flush(): Boolean {
         saveJob?.cancel()
         save()
+        return !dirty
     }
+
+    /** Closes the open file without saving - only after the user agreed to lose the changes. */
+    fun discardChanges() = closeFile()
 
     private suspend fun save(overwrite: Boolean = false) = saveMutex.withLock {
         val file = open ?: return@withLock
@@ -294,9 +520,10 @@ class TodoViewModel(
 
         when (val result = api.save(file.workspace.id, file.filename, text, if (overwrite) null else version)) {
             is ApiResult.Success -> {
-                if (open != file) return@withLock
+                // compare the key: a refresh may have updated the workspace (role, members) in the meantime
+                if (open?.key != file.key) return@withLock
                 version = result.value.version
-                updateCachedFile(file, result.value.icon)
+                updateCachedFile(file, text, result.value.icon)
                 if (editor.text == text) {
                     dirty = false
                     saveState = SaveState.Saved
@@ -353,10 +580,10 @@ class TodoViewModel(
         canUndo = false
     }
 
-    private fun updateCachedFile(file: OpenFile, icon: String?) {
+    private fun updateCachedFile(file: OpenFile, content: String, icon: String?) {
         workspaces = workspaces.map { ws ->
             if (ws.workspace.id != file.workspace.id) ws
-            else ws.copy(files = ws.files.map { if (it.filename == file.filename) it.copy(icon = icon ?: it.icon) else it })
+            else ws.copy(files = ws.files.map { if (it.filename == file.filename) it.copy(content = content, icon = icon ?: it.icon) else it })
         }
     }
 
@@ -374,7 +601,7 @@ class TodoViewModel(
             val file = open
             if (file != null && !dirty && !conflict) {
                 val result = api.file(file.workspace.id, file.filename)
-                if (result is ApiResult.Success && open == file && !dirty && result.value.version != version) {
+                if (result is ApiResult.Success && open?.key == file.key && !dirty && result.value.version != version) {
                     replaceWithServerVersion(result.value)
                 }
             }
@@ -386,9 +613,13 @@ class TodoViewModel(
 
     fun toggleView() {
         val file = open ?: return
-        val now = file.key !in switched
-        switched = if (now) switched + file.key else switched - file.key
-        viewModelScope.launch { store.setSwitched(file.key, now) }
+        viewModelScope.launch { setSwitched(file.key, file.key !in switched) }
+    }
+
+    private suspend fun setSwitched(key: String, now: Boolean) {
+        if (now == key in switched) return
+        switched = if (now) switched + key else switched - key
+        store.setSwitched(key, now)
     }
 
     /** Makes the view of the open file the default for all files (stored on the server). */
@@ -400,8 +631,7 @@ class TodoViewModel(
                 is ApiResult.Failure -> handle(result.error)
                 is ApiResult.Success -> {
                     preferredView = view
-                    switched = switched - file.key
-                    store.setSwitched(file.key, false)
+                    setSwitched(file.key, false)
                     message = "New files open in the ${if (view == VIEW_HYBRID) "list" else "text"} view."
                 }
             }
@@ -412,11 +642,23 @@ class TodoViewModel(
         if (error == ApiError.Unauthorized) onSessionExpired() else message = error.describe()
     }
 
-    private fun firstLineEnd(text: String) = text.indexOf('\n').let { if (it < 0) text.length else it }
+    /** For errors shown in a dialog instead of the snackbar. */
+    private fun describe(error: ApiError): String {
+        if (error == ApiError.Unauthorized) onSessionExpired()
+        return error.describe()
+    }
+
+    /** The position at the end of a line (index), or of the last line if there are fewer. */
+    private fun lineEnd(text: String, line: Int): Int {
+        var end = text.indexOf('\n')
+        repeat(line) { if (end >= 0) end = text.indexOf('\n', end + 1) }
+        return if (end < 0) text.length else end
+    }
 
     companion object {
         const val VIEW_EDITOR = "editor"
         const val VIEW_HYBRID = "hybrid"
+        private const val UNSAVED = "Your last changes to the open file aren't saved yet. Please try again."
         private const val SAVE_DELAY_MS = 700L
         private const val RETRY_DELAY_MS = 5000L
 

@@ -63,6 +63,40 @@ class TodoApiTest {
     }
 
     @Test
+    fun `move sends the target and reports a taken name`() = runTest {
+        server.enqueue(MockResponse().setBody("""{"filename":"new","content":"x","version":"v1","hidden":false}"""))
+        server.enqueue(MockResponse().setResponseCode(409).setBody("""{"errorMessage":"exists"}"""))
+
+        assertEquals("new", (api.move("ws-1", "a b", "ws-2", "new") as ApiResult.Success).value.filename)
+        val request = server.takeRequest()
+        assertEquals("POST /api/v1/workspaces/ws-1/todos/a%20b/move", "${request.method} ${request.path}")
+        assertEquals("""{"targetWorkspace":"ws-2","targetFilename":"new"}""", request.body.readUtf8())
+        assertEquals(ApiError.Conflict("exists"), (api.copy("ws-1", "a", "ws-1", "new") as ApiResult.Failure).error)
+    }
+
+    @Test
+    fun `hiding a workspace sends a null filename`() = runTest {
+        server.enqueue(MockResponse().setBody("{}"))
+
+        api.setHidden("ws-1", null, true)
+        assertEquals("""{"workspaceId":"ws-1","filename":null,"hidden":true}""", server.takeRequest().body.readUtf8())
+    }
+
+    @Test
+    fun `members are managed by user id`() = runTest {
+        server.enqueue(MockResponse().setResponseCode(201).setBody("{}"))
+        server.enqueue(MockResponse().setBody("{}"))
+        server.enqueue(MockResponse().setResponseCode(204))
+
+        assertTrue(api.addMember("ws-1", "a@example.com", "viewer") is ApiResult.Success)
+        assertTrue(api.changeRole("ws-1", "u1", "owner") is ApiResult.Success)
+        assertTrue(api.removeMember("ws-1", "u1") is ApiResult.Success)
+        assertEquals("/api/v1/workspaces/ws-1/members", server.takeRequest().path)
+        assertEquals("PUT /api/v1/workspaces/ws-1/members/u1 HTTP/1.1", server.takeRequest().requestLine)
+        assertEquals("DELETE /api/v1/workspaces/ws-1/members/u1 HTTP/1.1", server.takeRequest().requestLine)
+    }
+
+    @Test
     fun `without a token no Authorization header is sent`() = runTest {
         token = null
         server.enqueue(MockResponse().setBody("""{"authMode":"none"}"""))

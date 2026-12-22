@@ -1,6 +1,6 @@
 # Plan: User Management, Sharing and Android App
 
-Status: phases 1 to 6 implemented (2026-12-21); next is phase 7 (Android feature parity).
+Status: phases 1 to 7 implemented (2026-12-22); next is phase 8 (later ideas) or 9 (web design rework).
 Related: [bugs-and-enhancements.md](bugs-and-enhancements.md), mockups in [mockups/](mockups/).
 
 ## Goals
@@ -190,14 +190,13 @@ the design is simpler, and a single server gains nothing from statelessness.
    [api/openapi.yaml](api/openapi.yaml); line type rules with examples at
    `/api/v1/line-types`)*
 6. **Android MVP:** login, file list, editor view, hybrid view, view setting.
-   *(done: [android/README.md](../android/README.md); creating and hiding files work in the app,
-   rename/copy/move/share and workspace management stay in the web app for now)*
+   *(done: [android/README.md](../android/README.md))*
 7. **Android feature parity:** everything the web app can do that the MVP left out.
    Files: rename, copy, move, share, delete, reorder. Workspaces: create, rename,
    delete, members (add by email, roles, remove), leave, hide/show. Search across
    the visible files. Account: change password, log out on all devices, delete
    account. Small things: collapsible workspace groups, changing the server while
-   logged in.
+   logged in. *(done; only registration and password reset still open the web pages)*
 8. **Later:** offline mode, 3-way merge, trash/history, Android widgets.
 9. **Web design rework:** a new styling for the whole web app (sidebar, editor
    chrome, dialogs, login pages, mobile layout). The current CSS predates the

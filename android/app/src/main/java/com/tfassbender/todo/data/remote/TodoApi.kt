@@ -42,6 +42,17 @@ class TodoApi(baseUrl: String, private val client: OkHttpClient, private val tok
 
     suspend fun logout(): ApiResult<Unit> = send(post(url("auth", "logout"), ByteArray(0).toRequestBody())) { }
 
+    /** Ends all sessions of the user, including this one. */
+    suspend fun logoutAll(): ApiResult<Unit> = send(post(url("auth", "logout-all"), ByteArray(0).toRequestBody())) { }
+
+    /** Ends all sessions, including this one. 403 ([ApiError.Forbidden]): the current password is wrong. */
+    suspend fun changePassword(currentPassword: String, newPassword: String): ApiResult<Unit> =
+        send(post(url("auth", "change-password"), jsonBody(json.encodeToString(ChangePasswordRequest(currentPassword, newPassword))))) { }
+
+    /** Deletes the account and the workspaces it is the only owner of. */
+    suspend fun deleteAccount(password: String): ApiResult<Unit> =
+        send(post(url("auth", "delete-account"), jsonBody(json.encodeToString(PasswordRequest(password))))) { }
+
     // --- info ---
 
     suspend fun lineTypes(): ApiResult<LineTypes> = get(url("api", "v1", "line-types")) { json.decodeFromString(it) }
@@ -71,6 +82,45 @@ class TodoApi(baseUrl: String, private val client: OkHttpClient, private val tok
         return send(request) { json.decodeFromString(it) }
     }
 
+    suspend fun delete(workspaceId: String, filename: String): ApiResult<Unit> =
+        send(Request.Builder().url(todoUrl(workspaceId, filename)).delete()) { }
+
+    /** 409 ([ApiError.Conflict]): the target name is taken. */
+    suspend fun copy(workspaceId: String, filename: String, targetWorkspaceId: String, targetFilename: String): ApiResult<TodoFile> =
+        transfer("copy", workspaceId, filename, targetWorkspaceId, targetFilename)
+
+    /** Renames (same workspace) or moves a file. 409 ([ApiError.Conflict]): the target name is taken. */
+    suspend fun move(workspaceId: String, filename: String, targetWorkspaceId: String, targetFilename: String): ApiResult<TodoFile> =
+        transfer("move", workspaceId, filename, targetWorkspaceId, targetFilename)
+
+    private suspend fun transfer(action: String, workspaceId: String, filename: String, targetWorkspaceId: String, targetFilename: String): ApiResult<TodoFile> =
+        send(post(url("api", "v1", "workspaces", workspaceId, "todos", filename, action),
+            jsonBody(json.encodeToString(TargetRequest(targetWorkspaceId, targetFilename))))) { json.decodeFromString(it) }
+
+    // --- workspace management (auth mode "users") ---
+
+    suspend fun createWorkspace(name: String): ApiResult<Workspace> =
+        send(post(url("api", "v1", "workspaces"), jsonBody(json.encodeToString(NameRequest(name))))) { json.decodeFromString(it) }
+
+    suspend fun renameWorkspace(workspaceId: String, name: String): ApiResult<Unit> =
+        send(Request.Builder().url(url("api", "v1", "workspaces", workspaceId)).put(jsonBody(json.encodeToString(NameRequest(name))))) { }
+
+    /** Deletes the workspace with all its files. */
+    suspend fun deleteWorkspace(workspaceId: String): ApiResult<Unit> =
+        send(Request.Builder().url(url("api", "v1", "workspaces", workspaceId)).delete()) { }
+
+    /** Adds an existing account by its exact email address. */
+    suspend fun addMember(workspaceId: String, email: String, role: String): ApiResult<Unit> =
+        send(post(url("api", "v1", "workspaces", workspaceId, "members"), jsonBody(json.encodeToString(MemberRequest(email, role))))) { }
+
+    suspend fun changeRole(workspaceId: String, userId: String, role: String): ApiResult<Unit> =
+        send(Request.Builder().url(url("api", "v1", "workspaces", workspaceId, "members", userId))
+            .put(jsonBody(json.encodeToString(RoleRequest(role))))) { }
+
+    /** Removes a member; with the user's own id: leaves the workspace. */
+    suspend fun removeMember(workspaceId: String, userId: String): ApiResult<Unit> =
+        send(Request.Builder().url(url("api", "v1", "workspaces", workspaceId, "members", userId)).delete()) { }
+
     // --- settings ---
 
     suspend fun settings(): ApiResult<ViewSettings> = get(url("api", "v1", "settings")) { json.decodeFromString(it) }
@@ -78,6 +128,10 @@ class TodoApi(baseUrl: String, private val client: OkHttpClient, private val tok
     suspend fun setHidden(workspaceId: String, filename: String?, hidden: Boolean): ApiResult<Unit> =
         send(Request.Builder().url(url("api", "v1", "settings", "hidden"))
             .put(jsonBody(json.encodeToString(HiddenRequest(workspaceId, filename, hidden))))) { }
+
+    suspend fun setOrder(workspaceId: String, filenames: List<String>): ApiResult<Unit> =
+        send(Request.Builder().url(url("api", "v1", "settings", "order"))
+            .put(jsonBody(json.encodeToString(OrderRequest(workspaceId, filenames))))) { }
 
     suspend fun setPreferredView(view: String): ApiResult<Unit> =
         send(Request.Builder().url(url("api", "v1", "settings", "view"))

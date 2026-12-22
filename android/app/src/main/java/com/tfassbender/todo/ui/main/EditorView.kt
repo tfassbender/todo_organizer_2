@@ -21,6 +21,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -69,8 +70,18 @@ private fun EditorView(vm: TodoViewModel, onFocus: (Boolean) -> Unit) {
     val transformation = remember(vm.lineTypes) { LineStyleTransformation(vm.lineTypes) }
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     val text = vm.editor.text
+    val scroll = rememberScrollState()
 
-    Row(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 8.dp, bottom = 120.dp)) {
+    // after opening a search result: scroll to its line, once the text is laid out
+    LaunchedEffect(vm.jumpLine, layout) {
+        val line = vm.jumpLine ?: return@LaunchedEffect
+        val current = layout?.takeIf { it.layoutInput.text.text == vm.editor.text } ?: return@LaunchedEffect
+        val start = vm.editor.text.split('\n').take(line).sumOf { it.length + 1 }.coerceAtMost(vm.editor.text.length)
+        scroll.scrollTo((current.getLineTop(current.getLineForOffset(start)) - current.size.width / 4).toInt().coerceAtLeast(0))
+        vm.jumpDone()
+    }
+
+    Row(Modifier.fillMaxSize().verticalScroll(scroll).padding(top = 8.dp, bottom = 120.dp)) {
         LineNumbers(text, layout, Modifier.width(36.dp))
         BasicTextField(
             value = vm.editor,

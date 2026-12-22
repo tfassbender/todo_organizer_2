@@ -31,13 +31,15 @@ the release build talks HTTPS only.
     `line-types.json`). The app has no own copy of the prefixes. The unit tests read
     `../src/main/resources/line-types.json` and check every example, so the app can't drift from the server.
   - `PrefixToggle` – the prefix buttons, same behavior as `toggleLinePrefix()` of the web editor.
+  - `TodoSearch`, `FileOrder` – the search over the loaded files, and reordering in the drawer.
   - `TodoLines` – a file as lines with indentation, type and text for the list view. Only edited lines are written
     again, so viewing a file never changes it.
 - `data/` – `remote/TodoApi` (OkHttp, kotlinx.serialization; the contract is `../doc/api/openapi.yaml`),
-  `SessionStore` (DataStore: server address, session token, per-file view switches) and `TokenCipher` (the token is
+  `SessionStore` (DataStore: server address, session token, per-file view switches, collapsed workspaces) and `TokenCipher` (the token is
   encrypted with an AES key of the Android Keystore).
-- `ui/` – `SessionViewModel` (server address → login → ready), `setup/` (connect, login, offline), `main/`
-  (`TodoViewModel`, the drawer with the files, the text editor, the list view), `theme/`.
+- `ui/` – `SessionViewModel` (server address → login → ready, account requests), `setup/` (connect, login, offline),
+  `main/` (`TodoViewModel`, the drawer with the files, the text editor, the list view, the file dialogs, and the
+  full-screen pages for search, a workspace and the account), `theme/`.
 - `AppContainer` – manual dependency injection.
 
 Behavior worth knowing:
@@ -51,6 +53,13 @@ Behavior worth knowing:
   `todo.auth.mode=none` there is no login.
 - **Views**: the default view is a per-user setting on the server (`PUT /api/v1/settings/view`, menu "Open all files
   in this view"); switching a single file is remembered on the device.
+- **Files**: the ⋮ button (or a long press) opens the menu; a long press and drag reorders the files of a workspace.
+  Renaming or moving the open file saves it first and holds `saveMutex`, so no save can hit the old name.
+- **Requests that save are never cancelled**: the server may store a cancelled `PUT`, and without its new version the
+  next save would end in a false conflict. `saveJob` only covers the waiting time.
+- **Leaving the session** (log out, change password, change server, ...) goes through `leaving()` in `MainScreen`: it
+  saves first and asks if that fails. Every connection has its own token (`Connection` in `SessionViewModel`), so a
+  token is never sent to another server. Changing the server ends the session on the old one once the new one answers.
 - **Viewers** get a read-only editor without the prefix bar. CodeMirror-like gotcha: `readOnly` only blocks typing,
   so `TodoViewModel` also ignores programmatic changes for viewers.
 - The drawer is our own `SideDrawer`: Material's `ModalNavigationDrawer` left a strip of the closed drawer on screen.
