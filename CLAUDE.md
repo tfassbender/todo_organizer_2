@@ -48,8 +48,8 @@ values are overridden by `build/quarkus-app/config/application.properties`
 - `todo.registration.enabled` — self-registration for everyone else in `users` mode.
 - `todo.session.idle-timeout` (default `14d`), `todo.session.cookie-secure`,
   `todo.public-url` (links in mails), `quarkus.mailer.*` (SMTP; mocked in dev/test).
-- `todos.backup.days` — how long the daily backups in `<todos.path>/.backup/yyyy-MM-dd/`
-  are kept (pruned at startup).
+- `todos.backup.days` — how long earlier versions (`.history/`) and deleted files
+  (`.trash/`) are kept.
 
 ## Architecture
 
@@ -64,6 +64,9 @@ The REST API is under `/api/v1` (plus `/auth`):
   `hidden` flag, hidden files without content, in the user's order), read, create,
   update (`PUT`, body `text/plain`, `If-Match`), delete, `/{file}/copy`,
   `/{file}/move` (rename = move within the workspace).
+- `rest/HistoryResource` — `…/todos/{file}/history`: list, read and restore earlier
+  versions. `rest/TrashResource` — `/api/v1/workspaces/{ws}/trash`: list, read and
+  restore deleted files. Viewers can read both, restoring needs editor rights.
 - `rest/SettingsResource` — `/api/v1/settings`: hidden files/workspaces, the
   sidebar order and the Android app's default view (`preferredView`) of the current user. `rest/VersionResource` — `/api/v1/version`,
   `rest/LineTypesResource` — `/api/v1/line-types` (both public).
@@ -96,9 +99,15 @@ The REST API is under `/api/v1` (plus `/auth`):
   `.todo` extension anywhere in the API or the frontend; the service adds it.
   Every path goes through `resolveTodoFile()`, which rejects `/`, `\`, control
   characters and anything that resolves outside `todos.path` (400 via
-  `InvalidFilenameExceptionMapper`). Writes are atomic (temp file + move), and the
-  first change of a file per day copies the old state into `.backup/`.
+  `InvalidFilenameExceptionMapper`). Writes are atomic (temp file + move).
   `version` is a hash of the content, used for conflict detection.
+- `service/HistoryStore` — versions in `<workspace>/.history/<file>.todo/`. Not every
+  save is a version: the old content is kept when an editing session begins (10 minutes
+  without a change, another user, or after an hour). The file's modification time is the
+  time of the last edit. The history follows renames, moves and the trash.
+  `service/TrashStore` — deleted files in `<workspace>/.trash/<id>/`, with their history
+  and their place in the members' lists. Both are only called by `TodoService`, under its
+  write lock, and drop expired entries when used and at startup.
 - `service/SettingsService` — per-user view settings: `hiddenFiles` and `fileOrder`
   per workspace, `hiddenWorkspaces`. New files are visible. User id `null` = mode
   `none` (`.settings/todo-settings.json`), otherwise `users/<id>/settings.json`.
@@ -114,14 +123,14 @@ The REST API is under `/api/v1` (plus `/auth`):
 
 **Frontend** (`src/main/resources/META-INF/resources/`)
 
-Five plain scripts sharing globals, loaded in order and with no module system:
+Six plain scripts sharing globals, loaded in order and with no module system:
 
 - `code_mirror_editor.js` — creates the CodeMirror instance, exposes it as
   `window.cm` / `editor`, owns `toggleLinePrefix()` and `addHighlighting()`,
   and auto-saves on change through a 300 ms debounce.
 - `file_handling.js` — state (`workspaces`, `filesByWorkspace`, `currentFile` with
   `workspaceId` + `filename`, `showHidden`), `loadWorkspaces()`, the sidebar (one
-  group per shared workspace below the personal files, "Edit visibility" mode with
+  group per workspace, the personal one first, "Edit visibility" mode with
   checkboxes), select, save, drag-and-drop within a group (SortableJS), viewer mode
   (`applyEditPermission()`: read-only editor + banner), the header above the editor
   (`renderFileHeader()`, `showSaveStatus()`). Change `hasUnsavedChanges` only through
@@ -129,9 +138,12 @@ Five plain scripts sharing globals, loaded in order and with no module system:
   user in `sessionStorage` / `localStorage` and opened again at startup.
 - `file_actions.js` — workspace menu (new file, show/hide all, edit) and file menu (⋮ / right click: rename, copy, move, share, hide,
   delete), the rename/copy/move/share dialog, new-workspace and workspace dialogs.
+- `history.js` — history of a file (a second, read-only CodeMirror in place of the real
+  editor, so nothing in it can be saved by accident; `diffLines()` is the same algorithm as
+  the app's `LineDiff`) and the trash dialog. `closeHistory()` before another file is shown.
 - `functions.js` — other modals (new file, error, conflict, settings, account),
   sidebar collapse, toolbar buttons. Ask with `showConfirmModal()`, never with the
-  browser's `confirm()` / `alert()`.
+  browser's `confirm()` / `alert()`. `showToast()` shows short messages, e.g. with "Undo".
 - `search.js` — client-side search over the visible files of all workspaces.
 
 At startup `file_handling.js` asks `/auth/status`; in mode `users` without a session

@@ -114,7 +114,7 @@ function showNewFileModal(workspaceId = currentFile?.workspaceId) {
   editable.forEach(ws => {
     const option = document.createElement("option");
     option.value = ws.id;
-    option.textContent = ws.personal ? "Personal workspace" : ws.name;
+    option.textContent = workspaceLabel(ws);
     select.appendChild(option);
   });
   if (editable.some(ws => ws.id === workspaceId)) select.value = workspaceId;
@@ -142,6 +142,24 @@ function createNewTodo(filename) {
 function showErrorModal(message) {
   errorModalMessage.textContent = message;
   errorModalOverlay.classList.remove("hidden");
+}
+
+let toastTimer = null;
+
+// A short message at the bottom that disappears again. action: { label, run } adds a button, e.g. "Undo".
+function showToast(message, action = null) {
+  const toast = document.getElementById("toast");
+  const button = document.getElementById("toast-action");
+  document.getElementById("toast-message").textContent = message;
+  button.classList.toggle("hidden", !action);
+  button.textContent = action ? action.label : "";
+  button.onclick = () => {
+    toast.classList.add("hidden");
+    action.run();
+  };
+  toast.classList.remove("hidden");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toast.classList.add("hidden"), action ? 10000 : 5000);
 }
 
 // Asks before an action, on top of an open dialog. Resolves to true or false (Cancel, Escape).

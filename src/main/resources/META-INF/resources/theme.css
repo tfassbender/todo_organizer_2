@@ -24,6 +24,10 @@
   --comment: #8a8f98;
   --result: #a5a0f0;
 
+  /* changes between two versions */
+  --diff-added: rgba(127, 178, 127, 0.22);
+  --diff-removed: rgba(255, 107, 107, 0.2);
+
   --radius: 8px;
   --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-mono: ui-monospace, Consolas, "Cascadia Mono", "Roboto Mono", Menlo, monospace;

@@ -49,11 +49,13 @@ interface DrawerNavigation {
     fun newWorkspace()
     fun search()
     fun workspace(workspace: Workspace)
+    fun history(workspace: Workspace, filename: String)
+    fun trash(workspace: Workspace)
     fun settings()
 }
 
 /**
- * The file list, like the web sidebar: personal files first, then one collapsible group per shared workspace. Hidden
+ * The file list, like the web sidebar: one collapsible group per workspace, the personal one first. Hidden
  * files and workspaces only appear in "Edit visibility" mode, with a checkbox to show them again.
  */
 @Composable
@@ -74,21 +76,20 @@ fun FileDrawer(vm: TodoViewModel, user: User?, navigation: DrawerNavigation) {
         Column(Modifier.weight(1f).onGloballyPositioned { viewport.coordinates = it }.verticalScroll(scroll)) {
             for ((workspace, files) in vm.workspaces) {
                 if (workspace.hidden && !vm.showHidden) continue
-                val collapsed = !workspace.personal && workspace.id in vm.collapsed
-                if (!workspace.personal) {
-                    WorkspaceHeader(
-                        workspace, files, collapsed, vm.showHidden,
-                        onToggle = { vm.toggleCollapsed(workspace) },
-                        onSetHidden = { vm.setWorkspaceHidden(workspace, it) },
-                        onSetAllHidden = { vm.setAllHidden(workspace, it) },
-                        onNewFile = { navigation.newFile(workspace) },
-                        onSettings = { navigation.workspace(workspace) },
-                    )
-                }
+                val collapsed = workspace.id in vm.collapsed
+                WorkspaceHeader(
+                    workspace, files, collapsed, vm.showHidden,
+                    onToggle = { vm.toggleCollapsed(workspace) },
+                    onSetHidden = { vm.setWorkspaceHidden(workspace, it) },
+                    onSetAllHidden = { vm.setAllHidden(workspace, it) },
+                    onNewFile = { navigation.newFile(workspace) },
+                    onTrash = { navigation.trash(workspace) },
+                    onSettings = { navigation.workspace(workspace) },
+                )
                 if (collapsed) continue
 
                 val shown = files.filter { vm.showHidden || !it.hidden }
-                if (!workspace.personal && shown.isEmpty()) {
+                if (shown.isEmpty()) {
                     Text("No files", style = AppType.small.copy(fontStyle = FontStyle.Italic), modifier = Modifier.padding(start = 28.dp, top = 4.dp, bottom = 4.dp))
                 }
                 FileGroup(
@@ -105,6 +106,7 @@ fun FileDrawer(vm: TodoViewModel, user: User?, navigation: DrawerNavigation) {
                             FileAction.Copy -> navigation.fileDialog(FileDialogMode.Copy, workspace, file.filename)
                             FileAction.Move -> navigation.fileDialog(FileDialogMode.Move, workspace, file.filename)
                             FileAction.Share -> navigation.fileDialog(FileDialogMode.Share, workspace, file.filename)
+                            FileAction.History -> navigation.history(workspace, file.filename)
                             FileAction.ToggleHidden -> vm.setHidden(workspace, file.filename, !file.hidden)
                             FileAction.Delete -> navigation.deleteFile(workspace, file.filename)
                         }
@@ -129,10 +131,10 @@ fun FileDrawer(vm: TodoViewModel, user: User?, navigation: DrawerNavigation) {
     }
 }
 
-/** Viewers can copy a file (into a workspace they can edit) and hide it, but not change it. */
+/** Viewers can copy a file (into a workspace they can edit), hide it and look at its history, but not change it. */
 private fun fileActions(workspace: Workspace, sharing: Boolean) = FileAction.entries.filter {
     when (it) {
-        FileAction.Copy -> true
+        FileAction.Copy, FileAction.History -> true
         FileAction.ToggleHidden -> !workspace.hidden
         FileAction.Rename, FileAction.Delete -> workspace.canEdit
         FileAction.Move, FileAction.Share -> workspace.canEdit && sharing
@@ -149,6 +151,7 @@ private fun WorkspaceHeader(
     onSetHidden: (Boolean) -> Unit,
     onSetAllHidden: (Boolean) -> Unit,
     onNewFile: () -> Unit,
+    onTrash: () -> Unit,
     onSettings: () -> Unit,
 ) {
     Row(
@@ -159,17 +162,17 @@ private fun WorkspaceHeader(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Icon(painterResource(R.drawable.ic_chevron_down), null, Modifier.size(16.dp).rotate(if (collapsed) -90f else 0f), tint = AppColors.accent)
-        if (showHidden) Checkbox(checked = !workspace.hidden, onCheckedChange = { onSetHidden(!it) })
+        if (showHidden && !workspace.personal) Checkbox(checked = !workspace.hidden, onCheckedChange = { onSetHidden(!it) })
         // takes all the space, so the buttons are at the end
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(workspace.name, style = AppType.section, modifier = Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(workspace.label, style = AppType.section, modifier = Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (workspace.role == Workspace.ROLE_VIEWER) Icon(painterResource(R.drawable.ic_eye), "view only", Modifier.size(14.dp), tint = AppColors.textMuted)
             if (workspace.hidden) Text("(hidden)", style = AppType.subtitle)
         }
         Box {
             var menu by remember { mutableStateOf(false) }
             IconButton(onClick = { menu = true }, modifier = Modifier.size(42.dp)) {
-                Icon(painterResource(R.drawable.ic_more), contentDescription = "Menu of the workspace ${workspace.name}", Modifier.size(18.dp), tint = AppColors.textMuted)
+                Icon(painterResource(R.drawable.ic_more), contentDescription = "Menu of ${workspace.label}", Modifier.size(18.dp), tint = AppColors.textMuted)
             }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 @Composable
@@ -180,7 +183,9 @@ private fun WorkspaceHeader(
                 if (workspace.canEdit) Item("New file", R.drawable.ic_plus, onClick = onNewFile)
                 Item("Show all files", R.drawable.ic_eye, enabled = !workspace.hidden && files.any { it.hidden }) { onSetAllHidden(false) }
                 Item("Hide all files", R.drawable.ic_eye_off, enabled = !workspace.hidden && files.any { !it.hidden }) { onSetAllHidden(true) }
-                if (workspace.isOwner) Item("Edit workspace", R.drawable.ic_sliders, onClick = onSettings)
+                Item("Trash", R.drawable.ic_trash, onClick = onTrash)
+                if (workspace.personal) Unit
+                else if (workspace.isOwner) Item("Edit workspace", R.drawable.ic_sliders, onClick = onSettings)
                 else Item("Members", R.drawable.ic_users, onClick = onSettings)
             }
         }

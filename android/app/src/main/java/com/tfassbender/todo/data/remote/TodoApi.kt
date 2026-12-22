@@ -88,8 +88,9 @@ class TodoApi(baseUrl: String, private val client: OkHttpClient, private val tok
         return send(request) { json.decodeFromString(it) }
     }
 
-    suspend fun delete(workspaceId: String, filename: String): ApiResult<Unit> =
-        send(Request.Builder().url(todoUrl(workspaceId, filename)).delete()) { }
+    /** Moves the file to the trash of its workspace; returns its entry there. */
+    suspend fun delete(workspaceId: String, filename: String): ApiResult<TrashedFile> =
+        send(Request.Builder().url(todoUrl(workspaceId, filename)).delete()) { json.decodeFromString(it) }
 
     /** 409 ([ApiError.Conflict]): the target name is taken. */
     suspend fun copy(workspaceId: String, filename: String, targetWorkspaceId: String, targetFilename: String): ApiResult<TodoFile> =
@@ -102,6 +103,29 @@ class TodoApi(baseUrl: String, private val client: OkHttpClient, private val tok
     private suspend fun transfer(action: String, workspaceId: String, filename: String, targetWorkspaceId: String, targetFilename: String): ApiResult<TodoFile> =
         send(post(url("api", "v1", "workspaces", workspaceId, "todos", filename, action),
             jsonBody(json.encodeToString(TargetRequest(targetWorkspaceId, targetFilename))))) { json.decodeFromString(it) }
+
+    // --- history and trash ---
+
+    /** The earlier versions, newest first, without content. */
+    suspend fun history(workspaceId: String, filename: String): ApiResult<List<FileVersion>> =
+        get(url("api", "v1", "workspaces", workspaceId, "todos", filename, "history")) { json.decodeFromString(it) }
+
+    suspend fun fileVersion(workspaceId: String, filename: String, versionId: String): ApiResult<FileVersion> =
+        get(url("api", "v1", "workspaces", workspaceId, "todos", filename, "history", versionId)) { json.decodeFromString(it) }
+
+    /** Makes an earlier version the current content; what was there before becomes a version. */
+    suspend fun restoreVersion(workspaceId: String, filename: String, versionId: String): ApiResult<TodoFile> =
+        send(post(url("api", "v1", "workspaces", workspaceId, "todos", filename, "history", versionId, "restore"), ByteArray(0).toRequestBody())) { json.decodeFromString(it) }
+
+    suspend fun trash(workspaceId: String): ApiResult<Trash> =
+        get(url("api", "v1", "workspaces", workspaceId, "trash")) { json.decodeFromString(it) }
+
+    suspend fun trashedFile(workspaceId: String, id: String): ApiResult<TrashedFile> =
+        get(url("api", "v1", "workspaces", workspaceId, "trash", id)) { json.decodeFromString(it) }
+
+    /** Restores a deleted file. It gets another name if its own is taken by now. */
+    suspend fun restoreTrashed(workspaceId: String, id: String): ApiResult<TodoFile> =
+        send(post(url("api", "v1", "workspaces", workspaceId, "trash", id, "restore"), ByteArray(0).toRequestBody())) { json.decodeFromString(it) }
 
     // --- workspace management (auth mode "users") ---
 

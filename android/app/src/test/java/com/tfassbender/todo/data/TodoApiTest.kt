@@ -93,6 +93,31 @@ class TodoApiTest {
     }
 
     @Test
+    fun `versions are listed and restored`() = runTest {
+        server.enqueue(MockResponse().setBody("""[{"id":"2","savedAt":"2026-12-22T08:12:30Z","author":"Ben","content":null},{"id":"1","savedAt":"2026-12-21T08:00:00Z","author":null,"content":null}]"""))
+        server.enqueue(MockResponse().setBody("""{"filename":"a b","content":"old","icon":"icon_todo_small.png","version":"v3","hidden":null}"""))
+
+        val versions = (api.history("ws-1", "a b") as ApiResult.Success).value
+        assertEquals(listOf("Ben", null), versions.map { it.author })
+        assertEquals("v3", (api.restoreVersion("ws-1", "a b", "1") as ApiResult.Success).value.version)
+
+        assertEquals("/api/v1/workspaces/ws-1/todos/a%20b/history", server.takeRequest().path)
+        server.takeRequest().let { assertEquals("POST /api/v1/workspaces/ws-1/todos/a%20b/history/1/restore", "${it.method} ${it.path}") }
+    }
+
+    @Test
+    fun `a deleted file can be restored from the trash`() = runTest {
+        server.enqueue(MockResponse().setBody("""{"id":"t1","filename":"a","deletedAt":"2026-12-22T08:12:30Z","deletedBy":"Ben","content":null}"""))
+        server.enqueue(MockResponse().setBody("""{"filename":"a (restored)","content":"x","icon":null,"version":"v1","hidden":false}"""))
+
+        val id = (api.delete("ws-1", "a") as ApiResult.Success).value.id
+        assertEquals("a (restored)", (api.restoreTrashed("ws-1", id) as ApiResult.Success).value.filename)
+
+        server.takeRequest().let { assertEquals("DELETE /api/v1/workspaces/ws-1/todos/a", "${it.method} ${it.path}") }
+        server.takeRequest().let { assertEquals("POST /api/v1/workspaces/ws-1/trash/t1/restore", "${it.method} ${it.path}") }
+    }
+
+    @Test
     fun `members are managed by user id`() = runTest {
         server.enqueue(MockResponse().setResponseCode(201).setBody("{}"))
         server.enqueue(MockResponse().setBody("{}"))

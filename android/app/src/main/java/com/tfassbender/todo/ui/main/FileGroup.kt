@@ -53,7 +53,7 @@ import com.tfassbender.todo.ui.theme.AppType
 import kotlin.math.abs
 
 /** What the menu of a file offers. */
-enum class FileAction { Rename, Copy, Move, Share, ToggleHidden, Delete }
+enum class FileAction { Rename, Copy, Move, Share, History, ToggleHidden, Delete }
 
 /** The scrolling area of the drawer, to scroll on while a file is dragged to its edge. */
 class DrawerViewport(val scroll: ScrollState) {
@@ -205,6 +205,7 @@ private fun FileMenu(file: TodoFile, actions: List<FileAction>, expanded: Boolea
                 FileAction.Copy -> "Copy…" to R.drawable.ic_copy
                 FileAction.Move -> "Move to…" to R.drawable.ic_move
                 FileAction.Share -> "Share…" to R.drawable.ic_user_plus
+                FileAction.History -> "History" to R.drawable.ic_history
                 FileAction.ToggleHidden -> if (file.hidden) "Show" to R.drawable.ic_eye else "Hide" to R.drawable.ic_eye_off
                 FileAction.Delete -> "Delete" to R.drawable.ic_trash
             }

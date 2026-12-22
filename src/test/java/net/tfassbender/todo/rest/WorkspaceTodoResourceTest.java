@@ -9,7 +9,9 @@ import org.junit.jupiter.api.Test;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.LocalDate;
+import java.nio.file.attribute.FileTime;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
@@ -27,6 +29,7 @@ class WorkspaceTodoResourceTest {
 
   private static final Path TODOS_DIR = TempTodosDirProfile.TODOS_DIR;
   private static final String TODOS = "/api/v1/workspaces/default/todos";
+  private static final String TRASH = "/api/v1/workspaces/default/trash";
 
   private static Response create(String filename) {
     return given().pathParam("name", filename).post(TODOS + "/{name}");
@@ -34,6 +37,10 @@ class WorkspaceTodoResourceTest {
 
   private static Response get(String filename) {
     return given().pathParam("name", filename).get(TODOS + "/{name}");
+  }
+
+  private static Response delete(String filename) {
+    return given().pathParam("name", filename).delete(TODOS + "/{name}");
   }
 
   private static Response put(String filename, String content, String ifMatch) {
@@ -205,29 +212,185 @@ class WorkspaceTodoResourceTest {
   }
 
   @Test
-  void updateLeavesNoTempFilesAndCreatesDailyBackup() throws IOException {
-    create("backup-test").then().statusCode(201);
-    put("backup-test", "changed once", null).then().statusCode(200);
-    put("backup-test", "changed twice", null).then().statusCode(200);
+  void updateLeavesNoTempFiles() throws IOException {
+    create("temp-test").then().statusCode(201);
+    put("temp-test", "changed once", null).then().statusCode(200);
+    put("temp-test", "changed twice", null).then().statusCode(200);
 
     try (Stream<Path> files = Files.list(TODOS_DIR)) {
       assertTrue(files.noneMatch(p -> p.getFileName().toString().endsWith(".tmp")));
     }
-
-    Path backup = TODOS_DIR.resolve(".backup").resolve(LocalDate.now().toString()).resolve("backup-test.todo");
-    assertTrue(Files.readString(backup).startsWith("# backup-test"));
   }
 
   // --- delete, rename, copy ---
 
   @Test
-  void deleteKeepsABackup() throws IOException {
-    create("delete-test").then().statusCode(201);
-    given().delete(TODOS + "/delete-test").then().statusCode(204);
+  void aDeletedFileCanBeRestoredWithAllItsChanges() {
+    create("trash-test").then().statusCode(201);
+    put("trash-test", "edited", null).then().statusCode(200);
+    put("trash-test", "edited again on the same day", null).then().statusCode(200);
 
-    get("delete-test").then().statusCode(404);
-    Path backup = TODOS_DIR.resolve(".backup").resolve(LocalDate.now().toString()).resolve("delete-test.todo");
-    assertTrue(Files.exists(backup));
+    String id = delete("trash-test").then().statusCode(200).body("filename", is("trash-test")).extract().path("id");
+    get("trash-test").then().statusCode(404);
+    delete("trash-test").then().statusCode(404);
+
+    given().get(TRASH).then().statusCode(200).body("keepDays", is(30)) //
+            .body("files.find { it.id == '" + id + "' }.filename", is("trash-test")) //
+            .body("files.find { it.id == '" + id + "' }.content", nullValue());
+    given().get(TRASH + "/" + id).then().statusCode(200).body("content", is("edited again on the same day"));
+
+    given().post(TRASH + "/" + id + "/restore").then().statusCode(200).body("filename", is("trash-test"));
+    get("trash-test").then().statusCode(200).body("content", is("edited again on the same day"));
+    given().get(TRASH + "/" + id).then().statusCode(404);
+    given().post(TRASH + "/" + id + "/restore").then().statusCode(404);
+  }
+
+  @Test
+  void aRestoredFileGetsAnotherNameIfItsNameIsTaken() {
+    String[] ids = new String[3];
+    for (int i = 0; i < 3; i++) {
+      create("trash-taken").then().statusCode(201);
+      put("trash-taken", "file " + i, null).then().statusCode(200);
+      ids[i] = delete("trash-taken").then().extract().path("id");
+    }
+    given().post(TRASH + "/" + ids[0] + "/restore").then().statusCode(200).body("filename", is("trash-taken"));
+    given().post(TRASH + "/" + ids[1] + "/restore").then().statusCode(200).body("filename", is("trash-taken (restored)"));
+    given().post(TRASH + "/" + ids[2] + "/restore").then().statusCode(200).body("filename", is("trash-taken (restored 2)"));
+    get("trash-taken").then().body("content", is("file 0"));
+    get("trash-taken (restored 2)").then().body("content", is("file 2"));
+  }
+
+  @Test
+  void aRestoredFileGetsItsPlaceBack() {
+    for (String name : List.of("place-a", "place-b", "place-c")) {
+      create(name).then().statusCode(201);
+    }
+    given().contentType(ContentType.JSON).body(Map.of("workspaceId", "default", "filenames", List.of("place-c", "place-b", "place-a"))) //
+            .put("/api/v1/settings/order").then().statusCode(200);
+
+    String id = delete("place-b").then().extract().path("id");
+    given().post(TRASH + "/" + id + "/restore").then().statusCode(200);
+
+    List<Object> order = list().stream().map(f -> f.get("filename")).filter(n -> n.toString().startsWith("place-")).toList();
+    assertEquals(List.of("place-c", "place-b", "place-a"), order);
+  }
+
+  @Test
+  void deletedFilesAreRemovedForGoodWhenTheirTimeIsUp() throws IOException {
+    create("trash-old").then().statusCode(201);
+    String id = delete("trash-old").then().extract().path("id");
+    Path dir = TODOS_DIR.resolve(".trash").resolve(id);
+    Path info = dir.resolve("info.json");
+    Files.writeString(info, Files.readString(info).replaceAll("\"deletedAt\" : \"[^\"]+\"", "\"deletedAt\" : \"" + Instant.now().minus(Duration.ofDays(31)) + "\""));
+
+    given().get(TRASH).then().statusCode(200).body("files.id", not(hasItem(id)));
+    assertFalse(Files.exists(dir));
+  }
+
+  @Test
+  void trashIdsCantLeadToOtherFiles() {
+    given().urlEncodingEnabled(false).get(TRASH + "/..%2F.settings").then().statusCode(greaterThanOrEqualTo(400));
+    for (String id : List.of("..%2F.settings", "..%2F..%2Fworkspaces", "%2E%2E%5C.settings", "history.json")) {
+      given().urlEncodingEnabled(false).get(TRASH + "/" + id).then().statusCode(404);
+      given().urlEncodingEnabled(false).post(TRASH + "/" + id + "/restore").then().statusCode(404);
+    }
+  }
+
+  // --- history ---
+
+  /**
+   * Pretends that the last change of the file was some time ago.
+   */
+  private static void lastEditWas(String filename, Duration ago) throws IOException {
+    Files.setLastModifiedTime(TODOS_DIR.resolve(filename + ".todo"), FileTime.from(Instant.now().minus(ago)));
+  }
+
+  private static List<String> versionIds(String filename) {
+    return given().pathParam("name", filename).get(TODOS + "/{name}/history").then().statusCode(200).extract().path("id");
+  }
+
+  private static String versionContent(String filename, String id) {
+    return given().pathParam("name", filename).get(TODOS + "/{name}/history/" + id).then().statusCode(200).extract().path("content");
+  }
+
+  @Test
+  void aVersionIsKeptWhenEditingGoesOnAfterAPause() throws IOException {
+    create("history-test").then().statusCode(201);
+    put("history-test", "one", null).then().statusCode(200);
+    put("history-test", "two", null).then().statusCode(200);
+    assertEquals(List.of(), versionIds("history-test"));
+
+    lastEditWas("history-test", Duration.ofMinutes(11));
+    put("history-test", "three", null).then().statusCode(200);
+    put("history-test", "four", null).then().statusCode(200);
+    lastEditWas("history-test", Duration.ofMinutes(11));
+    put("history-test", "five", null).then().statusCode(200);
+
+    List<String> ids = versionIds("history-test");
+    assertEquals(List.of("four", "two"), ids.stream().map(id -> versionContent("history-test", id)).toList());
+    given().get(TODOS + "/history-test/history/12345").then().statusCode(404);
+    given().get(TODOS + "/history-missing/history").then().statusCode(404);
+  }
+
+  @Test
+  void aFileWithoutHistoryKeepsItsOldContent() throws IOException {
+    // from before there was a history, or put there by hand
+    Files.writeString(TODOS_DIR.resolve("history-legacy.todo"), "old content");
+    put("history-legacy", "new content", null).then().statusCode(200);
+
+    assertEquals("old content", versionContent("history-legacy", versionIds("history-legacy").get(0)));
+  }
+
+  @Test
+  void restoringAVersionCanBeUndone() throws IOException {
+    create("history-restore").then().statusCode(201);
+    put("history-restore", "good", null).then().statusCode(200);
+    lastEditWas("history-restore", Duration.ofMinutes(11));
+    put("history-restore", "bad", null).then().statusCode(200);
+
+    String good = versionIds("history-restore").get(0);
+    String version = given().post(TODOS + "/history-restore/history/" + good + "/restore").then().statusCode(200).body("content", is("good")).extract().path("version");
+    get("history-restore").then().body("content", is("good")).body("version", is(version));
+
+    List<String> ids = versionIds("history-restore");
+    assertEquals("bad", versionContent("history-restore", ids.get(0)));
+    given().post(TODOS + "/history-restore/history/" + ids.get(0) + "/restore").then().statusCode(200).body("content", is("bad"));
+  }
+
+  @Test
+  void theHistoryFollowsARenameAndTheTrash() throws IOException {
+    create("history-a").then().statusCode(201);
+    put("history-a", "first", null).then().statusCode(200);
+    lastEditWas("history-a", Duration.ofMinutes(11));
+    put("history-a", "second", null).then().statusCode(200);
+
+    transfer("history-a", "move", "history-b").then().statusCode(200);
+    assertEquals(1, versionIds("history-b").size());
+    transfer("history-b", "move", "History-B").then().statusCode(200);
+    assertEquals(1, versionIds("History-B").size());
+    transfer("History-B", "copy", "history-copy").then().statusCode(201);
+    assertEquals(0, versionIds("history-copy").size());
+
+    // a new file with an old name starts without history
+    create("history-a").then().statusCode(201);
+    assertEquals(0, versionIds("history-a").size());
+
+    String id = delete("History-B").then().extract().path("id");
+    given().post(TRASH + "/" + id + "/restore").then().statusCode(200);
+    assertEquals("first", versionContent("History-B", versionIds("History-B").get(0)));
+  }
+
+  @Test
+  void versionsAreRemovedWhenTheirTimeIsUp() throws IOException {
+    create("history-old").then().statusCode(201);
+    // the age of the content doesn't count, but since when it is outdated
+    lastEditWas("history-old", Duration.ofDays(90));
+    put("history-old", "changed", null).then().statusCode(200);
+    assertEquals(1, versionIds("history-old").size());
+
+    Path meta = TODOS_DIR.resolve(".history").resolve("history-old.todo").resolve("history.json");
+    Files.writeString(meta, Files.readString(meta).replaceAll("\"replacedAt\" : \"[^\"]+\"", "\"replacedAt\" : \"" + Instant.now().minus(Duration.ofDays(31)) + "\""));
+    assertEquals(0, versionIds("history-old").size());
   }
 
   @Test

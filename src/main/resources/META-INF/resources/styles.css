@@ -361,6 +361,172 @@ body.read-only #editor-toolbar {
   padding: 4px 0 0 12px;
 }
 
+/* ----- history: older versions in place of the editor ----- */
+
+body.history-open #save-status,
+body.history-open #editor-toolbar,
+body.history-open #read-only-banner {
+  display: none !important;
+}
+
+#history-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 8px 12px 8px 14px;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.history-steps,
+.history-buttons {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.history-steps {
+  min-width: 0;
+}
+
+.history-buttons {
+  gap: 8px;
+  margin-left: auto;
+}
+
+#history-version {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.history-changes {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+#history-legend {
+  width: 100%;
+  color: var(--text-muted);
+  font-size: 0.82rem;
+}
+
+#history-legend:empty {
+  display: none;
+}
+
+#history-legend span {
+  margin-right: 12px;
+  padding: 1px 8px;
+  border-radius: 4px;
+  color: var(--text);
+}
+
+#history-legend .added,
+.CodeMirror-linebackground.line-added {
+  background: var(--diff-added);
+}
+
+#history-legend .removed,
+.CodeMirror-linebackground.line-removed {
+  background: var(--diff-removed);
+}
+
+#history-wrapper {
+  flex: 1;
+  min-height: 0;
+  padding: 4px 0 0 12px;
+}
+
+/* ----- trash ----- */
+
+.modal.trash-dialog {
+  max-width: 560px;
+}
+
+#trash-list,
+.trash-text {
+  max-height: 50vh;
+  overflow-y: auto;
+}
+
+.trash-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.trash-file {
+  flex: 1;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  min-width: 0;
+  padding: 4px 8px;
+  border: none;
+  background: transparent;
+  text-align: left;
+}
+
+.trash-info {
+  color: var(--text-muted);
+  font-size: 0.82rem;
+}
+
+.trash-text {
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  font-family: var(--font-mono);
+  font-variant-ligatures: none;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.trash-text > div {
+  font-size: 0.93rem;
+}
+
+/* ----- short messages ----- */
+
+#toast {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  z-index: 1001;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  padding: 8px 8px 8px 16px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-high);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  transform: translateX(-50%);
+}
+
+#toast-message {
+  padding: 6px 8px 6px 0;
+  overflow-wrap: anywhere;
+}
+
+#toast-action {
+  border-color: transparent;
+  background: transparent;
+  color: var(--accent);
+  font-weight: 600;
+}
+
 /* ----- file menu ----- */
 
 .file-menu {
@@ -369,6 +535,8 @@ body.read-only #editor-toolbar {
   display: flex;
   flex-direction: column;
   min-width: 180px;
+  max-height: calc(100vh - 8px);
+  overflow-y: auto;
   padding: 6px;
   border: 1px solid var(--border);
   border-radius: 10px;

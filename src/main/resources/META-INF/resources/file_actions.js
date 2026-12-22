@@ -16,6 +16,7 @@ function openFileMenu(workspaceId, filename, anchor, x, y) {
     { label: 'Copy…', icon: 'fa-copy', show: true, action: () => showFileDialog('copy', workspaceId, filename) },
     { label: 'Move to…', icon: 'fa-arrow-right-arrow-left', show: editable && sharing, action: () => showFileDialog('move', workspaceId, filename) },
     { label: 'Share…', icon: 'fa-user-plus', show: editable && sharing, action: () => showFileDialog('share', workspaceId, filename) },
+    { label: 'History', icon: 'fa-clock-rotate-left', show: true, action: () => showHistory(workspaceId, filename) },
     { label: file.hidden ? 'Show' : 'Hide', icon: file.hidden ? 'fa-eye' : 'fa-eye-slash', show: !ws.hidden, action: () => hideFile(workspaceId, filename, !file.hidden) },
     { label: 'Delete', icon: 'fa-trash', show: editable, danger: true, action: () => deleteFile(workspaceId, filename) },
   ];
@@ -30,7 +31,8 @@ function openWorkspaceMenu(workspaceId, anchor, x, y) {
     { label: 'New file', icon: 'fa-plus', show: canEdit(ws), action: () => showNewFileModal(workspaceId) },
     { label: 'Show all files', icon: 'fa-eye', show: true, disabled: ws.hidden || files.every(f => !f.hidden), action: () => setAllFilesHidden(ws, false) },
     { label: 'Hide all files', icon: 'fa-eye-slash', show: true, disabled: ws.hidden || files.every(f => f.hidden), action: () => setAllFilesHidden(ws, true) },
-    { label: ws.role === 'owner' ? 'Edit workspace' : 'Members', icon: ws.role === 'owner' ? 'fa-cog' : 'fa-users', show: true, action: () => showWorkspaceDialog(workspaceId) },
+    { label: 'Trash', icon: 'fa-trash-can', show: true, action: () => showTrash(workspaceId) },
+    { label: ws.role === 'owner' ? 'Edit workspace' : 'Members', icon: ws.role === 'owner' ? 'fa-cog' : 'fa-users', show: !ws.personal, action: () => showWorkspaceDialog(workspaceId) },
   ], anchor, x, y);
 }
 
@@ -77,17 +79,18 @@ async function deleteFile(workspaceId, filename) {
   const ws = findWorkspace(workspaceId);
   const others = ws.members.length - 1;
   const warning = others > 0 ? ` It is also deleted for the ${others} other member${others > 1 ? 's' : ''} of "${ws.name}".` : '';
-  if (!await showConfirmModal({ title: 'Delete file?', message: `"${filename}" will be deleted.${warning}`, confirm: 'Delete', danger: true })) return;
+  if (!await showConfirmModal({ title: 'Delete file?', message: `"${filename}" is moved to the trash.${warning}`, confirm: 'Delete', danger: true })) return;
 
   if (isCurrentFile(workspaceId, filename)) {
     await flushSaves();
   }
   try {
-    await fetch(todoUrl(workspaceId, filename), { method: 'DELETE' }).then(parseJsonResponse);
+    const trashed = await fetch(todoUrl(workspaceId, filename), { method: 'DELETE' }).then(parseJsonResponse);
     if (isCurrentFile(workspaceId, filename)) {
       clearEditor();
     }
     await loadWorkspaces(true);
+    showToast(`"${filename}" was deleted.`, { label: 'Undo', run: () => undoDelete(workspaceId, trashed.id) });
   } catch (err) {
     showErrorModal("Failed to delete the file: " + err.message);
   }
@@ -116,7 +119,7 @@ function showFileDialog(mode, workspaceId, filename) {
   workspaces.filter(canEdit).forEach(ws => {
     const option = document.createElement('option');
     option.value = ws.id;
-    option.textContent = ws.personal ? 'Personal workspace' : ws.name;
+    option.textContent = workspaceLabel(ws);
     select.appendChild(option);
   });
   if (authMode === 'users') {
@@ -180,6 +183,7 @@ async function submitFileDialog() {
 
     const wasCurrent = isCurrentFile(workspaceId, filename);
     if (wasCurrent && action === 'move') {
+      closeHistory();
       await flushSaves();
     }
 

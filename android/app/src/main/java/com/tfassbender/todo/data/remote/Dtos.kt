@@ -59,6 +59,33 @@ data class TodoFile(
     val hidden: Boolean = false,
 )
 
+/** An earlier version of a file. */
+@Serializable
+data class FileVersion(
+    val id: String,
+    /** The last change of this version (ISO 8601). */
+    val savedAt: String,
+    /** Display name; null if unknown. */
+    val author: String? = null,
+    /** Null in listings. */
+    val content: String? = null,
+)
+
+/** The deleted files of a workspace, newest first. After [keepDays] they are removed for good. */
+@Serializable
+data class Trash(val keepDays: Int, val files: List<TrashedFile>)
+
+@Serializable
+data class TrashedFile(
+    val id: String,
+    val filename: String,
+    val deletedAt: String,
+    /** Display name; null if unknown. */
+    val deletedBy: String? = null,
+    /** Null in listings. */
+    val content: String? = null,
+)
+
 @Serializable
 data class ViewSettings(
     val hiddenWorkspaces: List<String> = emptyList(),

@@ -10,6 +10,7 @@ import net.tfassbender.todo.exception.ApiException;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 
 import java.nio.file.Path;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
@@ -47,6 +48,16 @@ public class WorkspaceAccess {
 
     public boolean isOwner() {
       return WorkspaceDto.ROLE_OWNER.equals(role);
+    }
+
+    /**
+     * The users whose settings refer to files of the workspace; [null] in auth mode "none".
+     */
+    public List<String> memberIds() {
+      if (workspace.members.isEmpty()) {
+        return Collections.singletonList(null);
+      }
+      return workspace.members.stream().map(m -> m.userId).toList();
     }
   }
 

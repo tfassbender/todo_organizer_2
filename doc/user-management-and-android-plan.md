@@ -197,7 +197,9 @@ the design is simpler, and a single server gains nothing from statelessness.
    the visible files. Account: change password, log out on all devices, delete
    account. Small things: collapsible workspace groups, changing the server while
    logged in. *(done; only registration and password reset still open the web pages)*
-8. **Later:** offline mode, 3-way merge, trash/history, Android widgets.
+8. **Later:** offline mode, 3-way merge, Android widgets.
+   - Trash and history: done, in the server and both apps (see `HistoryStore` and
+     `TrashStore` in CLAUDE.md).
 9. **Web design rework:** a new styling for the whole web app (sidebar, editor
    chrome, dialogs, login pages, mobile layout). *(done: the look of the
    Android app, shared colors in `theme.css`; file name and save status above the editor,

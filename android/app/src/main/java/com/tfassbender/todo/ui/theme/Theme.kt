@@ -37,6 +37,10 @@ object AppColors {
     val result = Color(0xFFA5A0F0)
     val struck = Color(0xFF8A8F98)
     val error = Color(0xFFFF8A80)
+
+    /** Changes between two versions. */
+    val diffAdded = Color(0x387FB27F)
+    val diffRemoved = Color(0x33FF6B6B)
 }
 
 object AppType {
@@ -76,6 +80,8 @@ fun TodoTheme(content: @Composable () -> Unit) {
         surfaceContainer = AppColors.surface, surfaceContainerHigh = AppColors.surfaceHigh,
         surfaceContainerLow = AppColors.surface, surfaceContainerLowest = AppColors.bg,
         outline = AppColors.border, outlineVariant = AppColors.border, error = AppColors.error,
+        // the snackbar
+        inverseSurface = AppColors.border, inverseOnSurface = AppColors.text, inversePrimary = AppColors.accent,
     )
     MaterialTheme(colorScheme = scheme) {
         CompositionLocalProvider(

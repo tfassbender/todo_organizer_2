@@ -14,7 +14,10 @@ import com.tfassbender.todo.data.SessionStore
 import com.tfassbender.todo.data.remote.ApiError
 import com.tfassbender.todo.data.remote.ApiResult
 import com.tfassbender.todo.data.remote.TodoApi
+import com.tfassbender.todo.data.remote.FileVersion
 import com.tfassbender.todo.data.remote.TodoFile
+import com.tfassbender.todo.data.remote.Trash
+import com.tfassbender.todo.data.remote.TrashedFile
 import com.tfassbender.todo.data.remote.Workspace
 import com.tfassbender.todo.data.remote.describe
 import com.tfassbender.todo.domain.FileOrder
@@ -46,6 +49,8 @@ sealed interface TransferTarget {
 
 /** [created]: the new workspace - it stays when copying or moving into it failed, so a retry must use it. */
 data class TransferResult(val error: String?, val nameTaken: Boolean = false, val created: Workspace? = null)
+
+data class DeletedFile(val workspace: Workspace, val file: TrashedFile)
 
 data class SearchResult(val workspace: Workspace, val filename: String, val hit: SearchHit)
 
@@ -101,6 +106,9 @@ class TodoViewModel(
 
     /** A short message for the snackbar. */
     var message by mutableStateOf<String?>(null)
+
+    /** The file that was just deleted, for "Undo" in the snackbar. */
+    var deleted by mutableStateOf<DeletedFile?>(null)
 
     var preferredView by mutableStateOf(VIEW_EDITOR)
         private set
@@ -268,7 +276,7 @@ class TodoViewModel(
 
     fun deleteFile(workspace: Workspace, filename: String) {
         viewModelScope.launch {
-            // the server keeps the last state in its backup, so save it first
+            // the file can be restored from the trash, so save its last state first
             if (isOpen(workspace, filename)) flush()
             if (conflict) return@launch
             val result = saveMutex.withLock {
@@ -276,10 +284,76 @@ class TodoViewModel(
                     if (it is ApiResult.Success && isOpen(workspace, filename)) closeFile()
                 }
             }
-            if (result is ApiResult.Failure) handle(result.error)
-            else setSwitched("${workspace.id}/$filename", false)
+            when (result) {
+                is ApiResult.Failure -> handle(result.error)
+                is ApiResult.Success -> {
+                    setSwitched("${workspace.id}/$filename", false)
+                    deleted = DeletedFile(workspace, result.value)
+                }
+            }
             refresh()
         }
+    }
+
+    // --- history and trash ---
+
+    /** The versions of a file and its current text. Null: there was an error (shown as a message). */
+    suspend fun loadHistory(workspace: Workspace, filename: String): Pair<List<FileVersion>, String>? {
+        if (isOpen(workspace, filename) && !flush()) {
+            if (!conflict) message = UNSAVED
+            return null
+        }
+        val versions = value(api.history(workspace.id, filename)) ?: return null
+        val current = value(api.file(workspace.id, filename)) ?: return null
+        return versions to current.content.orEmpty()
+    }
+
+    suspend fun loadVersion(workspace: Workspace, filename: String, versionId: String): String? =
+        value(api.fileVersion(workspace.id, filename, versionId))?.content
+
+    /** Makes an earlier version the current content. Returns whether it worked. */
+    suspend fun restoreVersion(workspace: Workspace, filename: String, versionId: String): Boolean {
+        if (isOpen(workspace, filename) && !flush()) {
+            if (!conflict) message = UNSAVED
+            return false
+        }
+        // no save may run in between, it would write the text from before
+        val restored = saveMutex.withLock {
+            value(api.restoreVersion(workspace.id, filename, versionId))?.also {
+                if (isOpen(workspace, filename)) replaceWithServerVersion(it)
+            }
+        } ?: return false
+        message = "The version was restored. The previous text is in the history."
+        refresh()
+        return restored.filename == filename
+    }
+
+    suspend fun loadTrash(workspace: Workspace): Trash? = value(api.trash(workspace.id))
+
+    suspend fun loadTrashedFile(workspace: Workspace, id: String): String? = value(api.trashedFile(workspace.id, id))?.content
+
+    /** Returns whether it worked. */
+    suspend fun restoreTrashed(workspace: Workspace, file: TrashedFile): Boolean {
+        val restored = value(api.restoreTrashed(workspace.id, file.id)) ?: return false
+        message = if (restored.filename == file.filename) "\"${file.filename}\" was restored."
+        else "Restored as \"${restored.filename}\", because the name is taken."
+        refresh()
+        return true
+    }
+
+    fun undoDelete(deleted: DeletedFile) {
+        viewModelScope.launch {
+            val restored = value(api.restoreTrashed(deleted.workspace.id, deleted.file.id)) ?: return@launch
+            refresh()
+            // don't take the user away from another file
+            if (open == null) switchTo(deleted.workspace, restored.filename)
+        }
+    }
+
+    /** The value of a result; shows the error otherwise. */
+    private fun <T> value(result: ApiResult<T>): T? = when (result) {
+        is ApiResult.Success -> result.value
+        is ApiResult.Failure -> null.also { handle(result.error) }
     }
 
     /**

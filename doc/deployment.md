@@ -95,11 +95,13 @@ second layer in front of the app's own limits.
 ```
 <todos.path>/
   *.todo                 # the admin's personal workspace (the files from mode "none")
-  .backup/               # daily backups of those files
+  .history/              # earlier versions of those files
+  .trash/                # deleted files, with their history
+  .backup/               # only from versions before 3.0: daily backups, removed when they get old
   .settings/             # settings of mode "none", metadata of the default workspace
   .users/                # users.json, sessions.json, tokens.json (passwords and tokens only hashed)
   users/<userId>/        # per-user settings
-  workspaces/<id>/       # personal workspaces of all other users (*.todo, .backup/, workspace.json)
+  workspaces/<id>/       # personal workspaces of all other users (*.todo, .history/, .trash/, workspace.json)
 ```
 
 Back up the whole `todos.path` directory. Everything is plain files; writes are

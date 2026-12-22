@@ -35,6 +35,8 @@ import org.eclipse.microprofile.openapi.annotations.tags.Tag;
                 @Tag(name = "Auth", description = "Accounts and sessions (auth mode users)"), //
                 @Tag(name = "Workspaces", description = "Workspaces and their members"), //
                 @Tag(name = "Todos", description = "The todo files of a workspace"), //
+                @Tag(name = "History", description = "Earlier versions of a file"), //
+                @Tag(name = "Trash", description = "The deleted files of a workspace"), //
                 @Tag(name = "Settings", description = "The current user's view: hidden files and workspaces, file order"), //
                 @Tag(name = "Info", description = "Public information: version and line type rules")})
 @SecuritySchemes({ //

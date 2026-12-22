@@ -48,9 +48,9 @@ when it is done.
   so a crash mid-write can leave a truncated file.
   Fix: write to a temp file, then `Files.move(..., ATOMIC_MOVE, REPLACE_EXISTING)`.
 - [x] **No backups or history.** Each save overwrites the previous content.
-  Done: daily backup of the state before the first change of the day in
-  `.backup/yyyy-MM-dd/`, kept for `todos.backup.days` (default 30). Full history
-  (e.g. git-backed) is still an idea, see below.
+  Done: earlier versions in `.history/` and deleted files in `.trash/`, both can be
+  restored in the web app and the Android app and are kept for `todos.backup.days`
+  (default 30).
 - [x] **`SettingsService` is not thread-safe.** It mutates a shared list from
   concurrent requests without synchronization.
 - [x] **`GET /todos?no-content` reads every file anyway.** It reads and analyzes
@@ -84,7 +84,7 @@ when it is done.
 ### File management
 - Rename and delete files
 - Subfolders or tags
-- Archive or trash instead of hard delete
+- ~~Archive or trash instead of hard delete~~ done
 
 ### Todo semantics
 - Due dates (e.g. `@2026-12-24`) with an "overdue" view

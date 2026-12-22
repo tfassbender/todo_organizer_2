@@ -15,6 +15,12 @@
     "name" : "Todos",
     "description" : "The todo files of a workspace"
   }, {
+    "name" : "History",
+    "description" : "Earlier versions of a file"
+  }, {
+    "name" : "Trash",
+    "description" : "The deleted files of a workspace"
+  }, {
     "name" : "Settings",
     "description" : "The current user's view: hidden files and workspaces, file order"
   }, {
@@ -93,6 +99,23 @@
           }
         }
       },
+      "FileVersionDto" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "savedAt" : {
+            "$ref" : "#/components/schemas/Instant"
+          },
+          "author" : {
+            "type" : "string"
+          },
+          "content" : {
+            "type" : "string"
+          }
+        }
+      },
       "Hidden" : {
         "type" : "object",
         "properties" : {
@@ -106,6 +129,11 @@
             "type" : "boolean"
           }
         }
+      },
+      "Instant" : {
+        "type" : "string",
+        "format" : "date-time",
+        "examples" : [ "2022-03-10T16:15:50Z" ]
       },
       "LineTypesDto" : {
         "type" : "object",
@@ -314,6 +342,41 @@
         "type" : "object",
         "properties" : {
           "token" : {
+            "type" : "string"
+          }
+        }
+      },
+      "TrashDto" : {
+        "type" : "object",
+        "properties" : {
+          "keepDays" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "files" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/TrashedFile"
+            }
+          }
+        }
+      },
+      "TrashedFile" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "filename" : {
+            "type" : "string"
+          },
+          "deletedAt" : {
+            "$ref" : "#/components/schemas/Instant"
+          },
+          "deletedBy" : {
+            "type" : "string"
+          },
+          "content" : {
             "type" : "string"
           }
         }
@@ -971,7 +1034,7 @@
       },
       "delete" : {
         "summary" : "Delete a file",
-        "description" : "Needs editor rights. The last state stays in the daily backup.",
+        "description" : "Moves it to the trash of the workspace, with its history. Needs editor rights.",
         "tags" : [ "Todos" ],
         "parameters" : [ {
           "name" : "filename",
@@ -989,8 +1052,15 @@
           }
         } ],
         "responses" : {
-          "204" : {
-            "description" : "Deleted"
+          "200" : {
+            "description" : "The entry in the trash - its id is needed to restore the file",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TrashedFile"
+                }
+              }
+            }
           },
           "403" : {
             "description" : "Viewer only"
@@ -1107,6 +1177,151 @@
         } ]
       }
     },
+    "/api/v1/workspaces/{ws}/todos/{filename}/history" : {
+      "get" : {
+        "summary" : "List the earlier versions of a file",
+        "description" : "Newest first, without content and without the current state. A version is kept when an editing session begins (after a pause of 10 minutes, or when another user goes on).",
+        "tags" : [ "History" ],
+        "parameters" : [ {
+          "name" : "filename",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "ws",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "The versions",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/FileVersionDto"
+                  }
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "File or workspace not found"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        }, {
+          "cookie" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/workspaces/{ws}/todos/{filename}/history/{version}" : {
+      "get" : {
+        "summary" : "Read an earlier version",
+        "tags" : [ "History" ],
+        "parameters" : [ {
+          "name" : "filename",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "version",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "ws",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "The version with its content",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FileVersionDto"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "File, version or workspace not found"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        }, {
+          "cookie" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/workspaces/{ws}/todos/{filename}/history/{version}/restore" : {
+      "post" : {
+        "summary" : "Restore an earlier version",
+        "description" : "The current content becomes a version first, so this can be undone. Needs editor rights.",
+        "tags" : [ "History" ],
+        "parameters" : [ {
+          "name" : "filename",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "version",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "ws",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "The file with the restored content",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TodoFileDto"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Viewer only"
+          },
+          "404" : {
+            "description" : "File, version or workspace not found"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        }, {
+          "cookie" : [ ]
+        } ]
+      }
+    },
     "/api/v1/workspaces/{ws}/todos/{filename}/move" : {
       "post" : {
         "summary" : "Rename or move a file",
@@ -1156,6 +1371,127 @@
           },
           "400" : {
             "description" : "Bad Request"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        }, {
+          "cookie" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/workspaces/{ws}/trash" : {
+      "get" : {
+        "summary" : "List the deleted files of a workspace",
+        "description" : "Newest first, without content. After keepDays they are removed for good.",
+        "tags" : [ "Trash" ],
+        "parameters" : [ {
+          "name" : "ws",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "The deleted files",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TrashDto"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Workspace not found"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        }, {
+          "cookie" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/workspaces/{ws}/trash/{id}" : {
+      "get" : {
+        "summary" : "Read a deleted file",
+        "tags" : [ "Trash" ],
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "ws",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "The deleted file with its content",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TrashedFile"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Not found"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        }, {
+          "cookie" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/workspaces/{ws}/trash/{id}/restore" : {
+      "post" : {
+        "summary" : "Restore a deleted file",
+        "description" : "With its history. If the name is taken by now, the file gets another one, see the filename in the response. Needs editor rights.",
+        "tags" : [ "Trash" ],
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "ws",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "The restored file",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TodoFileDto"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Viewer only"
+          },
+          "404" : {
+            "description" : "Not found"
           }
         },
         "security" : [ {

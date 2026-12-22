@@ -39,6 +39,13 @@ public class UserStore {
     return users().stream().filter(u -> u.id.equals(id)).findFirst().map(UserStore::copy);
   }
 
+  /**
+   * @return the display name, or null if the id is null or the account doesn't exist (any more)
+   */
+  public synchronized String displayNameOf(String id) {
+    return id == null ? null : findById(id).map(a -> a.displayName).orElse(null);
+  }
+
   public synchronized List<UserAccountDto> all() {
     return users().stream().map(UserStore::copy).toList();
   }

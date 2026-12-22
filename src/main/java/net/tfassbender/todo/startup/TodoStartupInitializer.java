@@ -47,6 +47,9 @@ public class TodoStartupInitializer {
   @Inject
   SessionService sessionService;
 
+  @Inject
+  TodoService todoService;
+
   void onStartup(@Observes StartupEvent startupEvent) {
     Path todosDir = Paths.get(todosPath);
     createDirectory(todosDir);
@@ -63,7 +66,15 @@ public class TodoStartupInitializer {
       sessionService.removeExpiredSessions();
     }
 
-    workspaceService.allWorkspaceDirectories().forEach(dir -> removeOldBackups(dir.resolve(TodoService.BACKUP_DIRECTORY)));
+    workspaceService.allWorkspaceDirectories().forEach(dir -> {
+      removeOldBackups(dir.resolve(TodoService.BACKUP_DIRECTORY));
+      try {
+        todoService.removeExpired(dir);
+      }
+      catch (IOException e) {
+        log.error("Failed to remove old versions and deleted files in {}", dir, e);
+      }
+    });
   }
 
   private void createDirectory(Path directory) {
@@ -82,7 +93,8 @@ public class TodoStartupInitializer {
   }
 
   /**
-   * Deletes the daily backup directories (.backup/yyyy-MM-dd) that are older than todos.backup.days.
+   * Deletes the daily backup directories (.backup/yyyy-MM-dd) that are older than todos.backup.days. Former
+   * versions of the application wrote them.
    */
   private void removeOldBackups(Path backupDir) {
     if (!Files.isDirectory(backupDir)) {

@@ -1,8 +1,11 @@
 package net.tfassbender.todo.service;
 
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
 import net.tfassbender.todo.analyzer.TodoFileAnalyzer;
+import net.tfassbender.todo.dto.FileHistoryDto;
 import net.tfassbender.todo.dto.TodoFileDto;
+import net.tfassbender.todo.dto.TrashInfoDto;
 import net.tfassbender.todo.exception.InvalidFilenameException;
 import net.tfassbender.todo.exception.VersionConflictException;
 import net.tfassbender.todo.storage.AtomicFiles;
@@ -18,9 +21,11 @@ import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 
 /**
@@ -33,7 +38,17 @@ public class TodoService {
   private static final Logger log = LoggerFactory.getLogger(TodoService.class);
 
   public static final String FILE_EXTENSION = ".todo";
+  /**
+   * Daily backups of former versions of the application. They are replaced by the history and the trash, and only
+   * removed when they get old.
+   */
   public static final String BACKUP_DIRECTORY = ".backup";
+
+  @Inject
+  HistoryStore historyStore;
+
+  @Inject
+  TrashStore trashStore;
 
   /**
    * Guards the read-compare-write sequence of a save, so two concurrent saves can't both pass the version check.
@@ -91,11 +106,17 @@ public class TodoService {
   /**
    * Writes the file unconditionally (used to create new files).
    */
-  public void saveTodoFile(Path dir, TodoFileDto todoFileDto) throws IOException {
+  public void saveTodoFile(Path dir, TodoFileDto todoFileDto, String userId) throws IOException {
     synchronized (writeLock) {
       Path path = resolveTodoFile(dir, todoFileDto.filename);
-      backupBeforeOverwrite(dir, path);
+      boolean exists = Files.exists(path);
+      if (exists) {
+        keepVersion(path, Files.readString(path), userId);
+      }
       AtomicFiles.writeString(path, todoFileDto.content);
+      if (!exists) {
+        startHistory(path, userId);
+      }
       todoFileDto.version = computeVersion(todoFileDto.content);
     }
   }
@@ -103,10 +124,11 @@ public class TodoService {
   /**
    * Replaces the content of an existing file.
    *
+   * @param userId          who changes it, for the history (null in auth mode "none")
    * @param expectedVersion the version the client based its edit on, or null to skip the conflict check
    * @throws VersionConflictException if the file on disk no longer has the expected version
    */
-  public TodoFileDto updateTodoFile(Path dir, String filename, String content, String expectedVersion) throws IOException, VersionConflictException {
+  public TodoFileDto updateTodoFile(Path dir, String filename, String content, String expectedVersion, String userId) throws IOException, VersionConflictException {
     synchronized (writeLock) {
       TodoFileDto current = readTodoFile(dir, filename);
       if (expectedVersion != null && !expectedVersion.equals(current.version)) {
@@ -116,7 +138,7 @@ public class TodoService {
       TodoFileDto updated = new TodoFileDto(filename, content);
       if (!content.equals(current.content)) {
         Path path = resolveTodoFile(dir, filename);
-        backupBeforeOverwrite(dir, path);
+        keepVersion(path, current.content, userId);
         AtomicFiles.writeString(path, content);
       }
       updated.version = computeVersion(content);
@@ -125,26 +147,25 @@ public class TodoService {
   }
 
   /**
-   * Deletes a file. Its last state stays in today's backup.
+   * Moves a file to the trash of its workspace, with its history.
+   *
+   * @param positions where it was in the members' lists, kept for restoring it
    */
-  public void deleteTodoFile(Path dir, String filename) throws IOException {
+  public TrashInfoDto deleteTodoFile(Path dir, String filename, String userId, Map<String, TrashInfoDto.Position> positions) throws IOException {
     synchronized (writeLock) {
-      Path path = resolveTodoFile(dir, filename);
-      if (!Files.isRegularFile(path)) {
-        throw new NoSuchFileException(filename);
-      }
-      backupBeforeOverwrite(dir, path);
-      Files.delete(path);
+      return trashStore.add(dir, existing(dir, filename), filename, userId, positions);
     }
   }
 
   /**
    * Copies or moves a file, within a workspace (copy under a new name / rename) or into another one.
    *
+   * A moved file takes its history along, a copy starts without one.
+   *
    * @throws NoSuchFileException        if the source doesn't exist
    * @throws FileAlreadyExistsException if the target name is taken
    */
-  public TodoFileDto transferTodoFile(Path sourceDir, String sourceName, Path targetDir, String targetName, boolean move) throws IOException {
+  public TodoFileDto transferTodoFile(Path sourceDir, String sourceName, Path targetDir, String targetName, boolean move, String userId) throws IOException {
     synchronized (writeLock) {
       Path source = resolveTodoFile(sourceDir, sourceName);
       Path target = resolveTodoFile(targetDir, targetName);
@@ -167,6 +188,15 @@ public class TodoService {
       }
       else {
         Files.copy(source, target);
+        startHistory(target, userId);
+      }
+      if (move) {
+        try {
+          historyStore.move(source, target);
+        }
+        catch (IOException e) {
+          log.error("Failed to move the history of {} to {}", source, target, e);
+        }
       }
       return readTodoFile(targetDir, targetName);
     }
@@ -216,27 +246,115 @@ public class TodoService {
     }
   }
 
+  // --- history ---
+
   /**
-   * Keeps the state of the file as it was before the first change of the day in .backup/yyyy-MM-dd/ of the
-   * workspace. Old backup directories are removed at startup by {@code TodoStartupInitializer}.
+   * The earlier versions of a file, newest first, without content.
    */
-  private void backupBeforeOverwrite(Path dir, Path path) {
-    if (!Files.exists(path)) {
-      return;
+  public List<FileHistoryDto.Version> listVersions(Path dir, String filename) throws IOException {
+    synchronized (writeLock) {
+      List<FileHistoryDto.Version> versions = new ArrayList<>(historyStore.versions(existing(dir, filename)));
+      Collections.reverse(versions);
+      return versions;
     }
+  }
 
-    Path backupFile = dir.resolve(BACKUP_DIRECTORY).resolve(LocalDate.now().toString()).resolve(path.getFileName());
-    if (Files.exists(backupFile)) {
-      return;
+  /**
+   * @throws NoSuchFileException if the file or the version doesn't exist
+   */
+  public String readVersion(Path dir, String filename, String versionId) throws IOException {
+    synchronized (writeLock) {
+      return historyStore.content(existing(dir, filename), versionId).orElseThrow(() -> new NoSuchFileException(versionId));
     }
+  }
 
+  /**
+   * Replaces the content with an earlier version. The current content becomes a version first, so this can be undone.
+   */
+  public TodoFileDto restoreVersion(Path dir, String filename, String versionId, String userId) throws IOException {
+    synchronized (writeLock) {
+      Path path = existing(dir, filename);
+      TodoFileDto restored = new TodoFileDto(filename, readVersion(dir, filename, versionId));
+      restored.version = computeVersion(restored.content);
+      String current = Files.readString(path);
+      if (!restored.content.equals(current)) {
+        // unlike for a save, a failure here must stop the restore
+        historyStore.beforeChange(path, current, userId, true);
+        AtomicFiles.writeString(path, restored.content);
+      }
+      return restored;
+    }
+  }
+
+  // --- trash ---
+
+  /**
+   * Newest first.
+   */
+  public List<TrashInfoDto> listTrash(Path dir) throws IOException {
+    synchronized (writeLock) {
+      return trashStore.list(dir);
+    }
+  }
+
+  public TrashInfoDto findTrashed(Path dir, String id) throws IOException {
+    return trashStore.find(dir, id).orElseThrow(() -> new NoSuchFileException(id));
+  }
+
+  public String readTrashed(Path dir, TrashInfoDto info) throws IOException {
+    return trashStore.content(dir, info);
+  }
+
+  /**
+   * Puts a deleted file back, with its history. If its name is taken by now, it gets another one.
+   */
+  public TodoFileDto restoreTrashed(Path dir, String id) throws IOException {
+    synchronized (writeLock) {
+      TrashInfoDto info = findTrashed(dir, id);
+      String filename = info.filename;
+      for (int i = 1; Files.exists(resolveTodoFile(dir, filename)); i++) {
+        filename = info.filename + (i == 1 ? " (restored)" : " (restored " + i + ")");
+      }
+      trashStore.restore(dir, info, resolveTodoFile(dir, filename));
+      return readTodoFile(dir, filename);
+    }
+  }
+
+  /**
+   * Removes old versions and deleted files whose time is up. Also happens while the application is used, but not for
+   * workspaces nobody touches.
+   */
+  public void removeExpired(Path dir) throws IOException {
+    synchronized (writeLock) {
+      historyStore.removeExpired(dir);
+      trashStore.removeExpired(dir);
+    }
+  }
+
+  private Path existing(Path dir, String filename) throws NoSuchFileException {
+    Path path = resolveTodoFile(dir, filename);
+    if (!Files.isRegularFile(path)) {
+      throw new NoSuchFileException(filename);
+    }
+    return path;
+  }
+
+  private void startHistory(Path path, String userId) {
     try {
-      Files.createDirectories(backupFile.getParent());
-      Files.copy(path, backupFile);
+      historyStore.start(path, userId);
     }
     catch (IOException e) {
-      // a failed backup must not prevent saving
-      log.error("Failed to create backup of {}", path, e);
+      log.error("Failed to start the history of {}", path, e);
+    }
+  }
+
+  private void keepVersion(Path path, String content, String userId) {
+    try {
+      historyStore.beforeChange(path, content, userId, false);
+    }
+    catch (IOException e) {
+      // a problem with the history must not prevent saving
+      log.error("Failed to keep a version of {}", path, e);
     }
   }
 

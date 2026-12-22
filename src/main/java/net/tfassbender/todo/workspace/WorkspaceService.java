@@ -2,7 +2,9 @@ package net.tfassbender.todo.workspace;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import net.tfassbender.todo.dto.WorkspaceDto;
+import net.tfassbender.todo.service.HistoryStore;
 import net.tfassbender.todo.service.TodoService;
+import net.tfassbender.todo.service.TrashStore;
 import net.tfassbender.todo.storage.AtomicFiles;
 import net.tfassbender.todo.storage.JsonFiles;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
@@ -164,7 +166,8 @@ public class WorkspaceService {
   }
 
   /**
-   * Deletes a workspace with all its files. For the default workspace only the todo files, backups and metadata are
+   * Deletes a workspace with all its files. For the default workspace only the todo files, their history,
+   * trash, backups and metadata are
    * deleted, because its directory also holds the data of all users.
    */
   public synchronized void deleteWorkspace(String workspaceId) throws IOException {
@@ -176,6 +179,8 @@ public class WorkspaceService {
         }
       }
       AtomicFiles.deleteRecursively(dir.resolve(TodoService.BACKUP_DIRECTORY));
+      AtomicFiles.deleteRecursively(dir.resolve(HistoryStore.HISTORY_DIRECTORY));
+      AtomicFiles.deleteRecursively(dir.resolve(TrashStore.TRASH_DIRECTORY));
       Files.deleteIfExists(defaultMetadataFile());
     }
     else {

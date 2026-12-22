@@ -137,7 +137,7 @@ fun DeleteFileDialog(workspace: Workspace, filename: String, user: User?, onDele
     val others = workspace.members.count { it.userId != user?.id }
     ConfirmDialog(
         title = "Delete file?",
-        text = "\"$filename\" will be deleted." +
+        text = "\"$filename\" is moved to the trash." +
             if (others > 0) " It is also deleted for ${plural(others, "other member")} of \"${workspace.name}\"." else "",
         confirm = "Delete", onConfirm = onDelete, onDismiss = onDismiss,
     )

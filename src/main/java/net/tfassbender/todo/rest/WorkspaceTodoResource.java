@@ -26,6 +26,8 @@ import net.tfassbender.todo.analyzer.TodoFileAnalyzer;
 import net.tfassbender.todo.auth.UserContext;
 import net.tfassbender.todo.dto.ErrorResponseDto;
 import net.tfassbender.todo.dto.TodoFileDto;
+import net.tfassbender.todo.dto.TrashDto;
+import net.tfassbender.todo.dto.TrashInfoDto;
 import net.tfassbender.todo.dto.WorkspaceDto;
 import net.tfassbender.todo.dto.WorkspaceRequests;
 import net.tfassbender.todo.exception.ApiException;
@@ -38,7 +40,6 @@ import java.io.IOException;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.NoSuchFileException;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 
 /**
@@ -64,6 +65,9 @@ public class WorkspaceTodoResource {
 
   @Inject
   UserContext userContext;
+
+  @Inject
+  TrashResource trashResource;
 
   /**
    * All files of the workspace in the user's order, with their hidden flag. Hidden files come without content, so
@@ -127,7 +131,7 @@ public class WorkspaceTodoResource {
     }
 
     TodoFileDto dto = new TodoFileDto(filename, "# " + filename + "\n\n<add a todo here>\n");
-    todoService.saveTodoFile(access.directory(), dto);
+    todoService.saveTodoFile(access.directory(), dto, userContext.getUserId());
     TodoFileAnalyzer.addIcon(dto);
     // a name can be reused after a delete - the new file starts visible
     settingsService.setFileHidden(userContext.getUserId(), workspaceId, filename, false);
@@ -156,7 +160,7 @@ public class WorkspaceTodoResource {
     }
 
     try {
-      TodoFileDto dto = todoService.updateTodoFile(access.directory(), filename, content == null ? "" : content, parseEntityTag(ifMatch));
+      TodoFileDto dto = todoService.updateTodoFile(access.directory(), filename, content == null ? "" : content, parseEntityTag(ifMatch), userContext.getUserId());
       TodoFileAnalyzer.addIcon(dto);
       return Response.ok(dto).tag(dto.version).build();
     }
@@ -170,20 +174,22 @@ public class WorkspaceTodoResource {
 
   @DELETE
   @Path("/{filename}")
-  @Operation(summary = "Delete a file", description = "Needs editor rights. The last state stays in the daily backup.")
-  @APIResponse(responseCode = "204", description = "Deleted")
+  @Operation(summary = "Delete a file", description = "Moves it to the trash of the workspace, with its history. Needs editor rights.")
+  @APIResponse(responseCode = "200", description = "The entry in the trash - its id is needed to restore the file", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = TrashDto.TrashedFile.class)))
   @APIResponse(responseCode = "403", description = "Viewer only")
   @APIResponse(responseCode = "404", description = "Not found")
-  public Response delete(@PathParam("ws") String workspaceId, @PathParam("filename") String filename) throws IOException {
+  public TrashDto.TrashedFile delete(@PathParam("ws") String workspaceId, @PathParam("filename") String filename) throws IOException {
     WorkspaceAccess.Access access = workspaceAccess.require(workspaceId, WorkspaceDto.ROLE_EDITOR);
+    var positions = settingsService.positionsOf(access.memberIds(), workspaceId, filename);
+    TrashInfoDto info;
     try {
-      todoService.deleteTodoFile(access.directory(), filename);
+      info = todoService.deleteTodoFile(access.directory(), filename, userContext.getUserId(), positions);
     }
     catch (NoSuchFileException e) {
       throw new ApiException(Response.Status.NOT_FOUND, MOVED_OR_DELETED);
     }
-    settingsService.removeFile(memberIds(access), workspaceId, filename);
-    return Response.noContent().build();
+    settingsService.removeFile(access.memberIds(), workspaceId, filename);
+    return trashResource.toDto(info);
   }
 
   /**
@@ -220,10 +226,10 @@ public class WorkspaceTodoResource {
     TodoFileDto dto = transfer(source, filename, target, request.targetFilename, true);
 
     if (source.workspace().id.equals(target.workspace().id)) {
-      settingsService.renameFile(memberIds(source), workspaceId, filename, request.targetFilename);
+      settingsService.renameFile(source.memberIds(), workspaceId, filename, request.targetFilename);
     }
     else {
-      settingsService.removeFile(memberIds(source), workspaceId, filename);
+      settingsService.removeFile(source.memberIds(), workspaceId, filename);
     }
     return Response.ok(dto).build();
   }
@@ -240,7 +246,7 @@ public class WorkspaceTodoResource {
 
   private TodoFileDto transfer(WorkspaceAccess.Access source, String filename, WorkspaceAccess.Access target, String targetName, boolean move) throws IOException {
     try {
-      TodoFileDto dto = todoService.transferTodoFile(source.directory(), filename, target.directory(), targetName, move);
+      TodoFileDto dto = todoService.transferTodoFile(source.directory(), filename, target.directory(), targetName, move, userContext.getUserId());
       TodoFileAnalyzer.addIcon(dto);
       dto.hidden = false;
       return dto;
@@ -251,16 +257,6 @@ public class WorkspaceTodoResource {
     catch (FileAlreadyExistsException e) {
       throw new ApiException(Response.Status.CONFLICT, "A file named \"" + targetName + "\" already exists there");
     }
-  }
-
-  /**
-   * The users whose settings refer to files of the workspace; [null] in auth mode "none".
-   */
-  private static List<String> memberIds(WorkspaceAccess.Access access) {
-    if (access.workspace().members.isEmpty()) {
-      return Collections.singletonList(null);
-    }
-    return access.workspace().members.stream().map(m -> m.userId).toList();
   }
 
   /**

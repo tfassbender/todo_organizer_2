@@ -31,6 +31,10 @@ function findWorkspace(workspaceId) {
   return workspaces.find(ws => ws.id === workspaceId);
 }
 
+function workspaceLabel(workspace) {
+  return workspace.personal ? 'Personal workspace' : workspace.name;
+}
+
 function canEdit(workspace) {
   return workspace && (workspace.role === 'owner' || workspace.role === 'editor');
 }
@@ -64,7 +68,7 @@ function showSaveStatus(status) {
 function renderFileHeader() {
   const workspace = currentFile && findWorkspace(currentFile.workspaceId);
   document.getElementById('file-header-name').textContent = currentFile ? currentFile.filename : 'No file open';
-  document.getElementById('file-header-workspace').textContent = workspace ? (workspace.personal ? 'Personal workspace' : workspace.name) : '';
+  document.getElementById('file-header-workspace').textContent = workspace ? workspaceLabel(workspace) : '';
   document.getElementById('file-header-menu').classList.toggle('hidden', !currentFile);
   document.title = currentFile ? `${currentFile.filename} - TODO` : 'TODO';
 }
@@ -161,11 +165,9 @@ function renderSidebar() {
     const group = document.createElement('div');
     group.className = 'workspace-group';
     group.dataset.workspace = ws.id;
-    if (!ws.personal) {
-      group.appendChild(createWorkspaceHeader(ws, collapsed.includes(ws.id)));
-    }
+    const isCollapsed = collapsed.includes(ws.id);
+    group.appendChild(createWorkspaceHeader(ws, isCollapsed));
 
-    const isCollapsed = !ws.personal && collapsed.includes(ws.id);
     const list = document.createElement('div');
     list.className = 'workspace-files';
     list.dataset.workspace = ws.id;
@@ -177,7 +179,7 @@ function renderSidebar() {
       .filter(file => showHidden || !file.hidden)
       .forEach(file => list.appendChild(createFileItem(ws, file)));
 
-    if (!ws.personal && list.children.length === 0) {
+    if (list.children.length === 0) {
       const empty = document.createElement('div');
       empty.className = 'workspace-empty';
       empty.textContent = showHidden || (filesByWorkspace[ws.id] || []).length === 0 ? 'No files yet' : 'All files hidden';
@@ -198,7 +200,7 @@ function createWorkspaceHeader(ws, isCollapsed) {
   const header = document.createElement('div');
   header.className = 'workspace-header';
 
-  if (showHidden) {
+  if (showHidden && !ws.personal) {
     header.appendChild(createVisibilityCheckbox(!ws.hidden, `Show the workspace "${ws.name}"`,
       checked => setWorkspaceHidden(ws, !checked)));
   }
@@ -209,7 +211,7 @@ function createWorkspaceHeader(ws, isCollapsed) {
 
   const name = document.createElement('span');
   name.className = 'workspace-name';
-  name.textContent = ws.name;
+  name.textContent = workspaceLabel(ws);
   header.appendChild(name);
 
   if (ws.role === 'viewer') {
@@ -221,7 +223,7 @@ function createWorkspaceHeader(ws, isCollapsed) {
 
   const menuButton = document.createElement('button');
   menuButton.className = 'ghost';
-  menuButton.title = `Menu of the workspace "${ws.name}"`;
+  menuButton.title = `Menu of "${workspaceLabel(ws)}"`;
   menuButton.innerHTML = '<i class="fas fa-ellipsis-vertical"></i>';
   menuButton.addEventListener('click', event => {
     event.stopPropagation();
@@ -402,13 +404,15 @@ function putHidden(body) {
 
 // --- editor ---
 
+// Resolves when the file is loaded
 function selectFile(workspaceId, filename) {
-  if (isCurrentFile(workspaceId, filename)) return;
+  closeHistory();
+  if (isCurrentFile(workspaceId, filename)) return Promise.resolve();
 
   // Save what was typed in the previous file before its content is replaced
   debouncedSave.flush();
 
-  pendingSaves
+  return pendingSaves
     .then(() => fetch(todoUrl(workspaceId, filename)))
     .then(parseJsonResponse)
     .then(dto => {
@@ -432,6 +436,7 @@ function selectFile(workspaceId, filename) {
 }
 
 function clearEditor() {
+  closeHistory();
   currentFile = null;
   editor.setValue("");
   setUnsavedChanges(false);

@@ -91,9 +91,30 @@
             <i class="fas fa-eye"></i> You can only view this file
         </div>
 
+        <div id="history-bar" class="hidden">
+            <div class="history-steps">
+                <button id="history-older" class="ghost" title="Older version">
+                    <i class="fas fa-chevron-left"></i>
+                </button>
+                <button id="history-version" title="Choose a version"></button>
+                <button id="history-newer" class="ghost" title="Newer version">
+                    <i class="fas fa-chevron-right"></i>
+                </button>
+            </div>
+            <label class="history-changes">
+                <input type="checkbox" id="history-changes" checked/> Changes
+            </label>
+            <div class="history-buttons">
+                <button id="history-restore">Restore</button>
+                <button id="history-close" class="primary">Close</button>
+            </div>
+            <div id="history-legend"></div>
+        </div>
+
         <div id="editor-wrapper">
             <textarea id="editor" aria-label="Todo file"></textarea>
         </div>
+        <div id="history-wrapper" class="hidden"></div>
     </main>
 </div>
 
@@ -194,6 +215,26 @@
             <button id="workspace-dialog-close" class="primary">Close</button>
         </div>
     </div>
+</div>
+
+<div id="trash-overlay" class="modal-overlay hidden">
+    <div class="modal trash-dialog">
+        <h2 id="trash-title">Trash</h2>
+        <div id="trash-list"></div>
+        <div id="trash-preview" class="hidden"></div>
+        <p id="trash-hint" class="modal-hint"></p>
+        <p id="trash-error" class="modal-error"></p>
+        <div class="modal-buttons">
+            <button id="trash-back" class="hidden">Back</button>
+            <button id="trash-restore" class="hidden">Restore</button>
+            <button id="trash-close" class="primary">Close</button>
+        </div>
+    </div>
+</div>
+
+<div id="toast" class="hidden" role="status">
+    <span id="toast-message"></span>
+    <button id="toast-action"></button>
 </div>
 
 <div id="error-modal-overlay" class="modal-overlay hidden">
@@ -321,6 +362,7 @@
 <script src="code_mirror_editor.js"></script>
 <script src="file_handling.js"></script>
 <script src="file_actions.js"></script>
+<script src="history.js"></script>
 <script src="functions.js"></script>
 <script src="search.js"></script>
 

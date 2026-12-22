@@ -77,19 +77,23 @@ fetch('/api/v1/line-types')
   })
   .catch(err => console.error("Failed to load the line type rules:", err));
 
-function addHighlighting() {
-  const totalLines = editor.lineCount();
+// The class of a line; the first matching rule wins
+function lineClass(line) {
+  return lineRules.find(r => r.regex.test(line))?.cssClass;
+}
+
+function addHighlighting(cm = editor) {
+  const totalLines = cm.lineCount();
 
   for (let i = 0; i < totalLines; i++) {
-    const line = editor.getLine(i);
+    const line = cm.getLine(i);
 
     // Remove all previously applied custom line classes
-    editor.removeLineClass(i, "wrap", null);
+    cm.removeLineClass(i, "wrap", null);
 
-    // The first matching rule wins
-    const rule = lineRules.find(r => r.regex.test(line));
-    if (rule && rule.cssClass) {
-      editor.addLineClass(i, "wrap", rule.cssClass);
+    const cssClass = lineClass(line);
+    if (cssClass) {
+      cm.addLineClass(i, "wrap", cssClass);
     }
   }
 }

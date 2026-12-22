@@ -359,4 +359,81 @@ class SharingTest {
     List<String> names = alice.req().get("/api/v1/workspaces").then().extract().jsonPath().getList("name");
     assertEquals(List.of("Personal", "alpha", "Zeta"), names);
   }
+
+  // --- history and trash ---
+
+  private static Response put(User user, String workspaceId, String filename, String content) {
+    return user.req().contentType(ContentType.TEXT).body(content).put(todos(workspaceId) + "/" + filename);
+  }
+
+  @Test
+  void aVersionIsKeptWhenAnotherMemberGoesOn() {
+    User alice = newUser("Alice");
+    User bob = newUser("Bob");
+    User victor = newUser("Victor");
+    String ws = createWorkspace(alice, "History");
+    createFile(alice, ws, "list").then().statusCode(201);
+    addMember(alice, ws, bob, "editor").then().statusCode(201);
+    addMember(alice, ws, victor, "viewer").then().statusCode(201);
+
+    put(alice, ws, "list", "by alice").then().statusCode(200);
+    put(bob, ws, "list", "by bob").then().statusCode(200);
+    put(alice, ws, "list", "by alice again").then().statusCode(200);
+
+    String history = todos(ws) + "/list/history";
+    victor.req().get(history).then().statusCode(200).body("author", contains("Bob", "Alice"));
+    String id = victor.req().get(history).then().extract().path("[1].id");
+    victor.req().get(history + "/" + id).then().statusCode(200).body("content", is("by alice")).body("author", is("Alice"));
+
+    victor.req().post(history + "/" + id + "/restore").then().statusCode(403);
+    bob.req().post(history + "/" + id + "/restore").then().statusCode(200).body("content", is("by alice"));
+
+    User mallory = newUser("Mallory");
+    mallory.req().get(history).then().statusCode(404);
+    mallory.req().get(history + "/" + id).then().statusCode(404);
+    mallory.req().post(history + "/" + id + "/restore").then().statusCode(404);
+  }
+
+  @Test
+  void onlyMembersSeeTheTrashAndOnlyEditorsRestore() {
+    User alice = newUser("Alice");
+    User bob = newUser("Bob");
+    User victor = newUser("Victor");
+    User mallory = newUser("Mallory");
+    String ws = createWorkspace(alice, "Trash");
+    addMember(alice, ws, bob, "editor").then().statusCode(201);
+    addMember(alice, ws, victor, "viewer").then().statusCode(201);
+    createFile(alice, ws, "plan").then().statusCode(201);
+    setHidden(victor, ws, "plan", true).then().statusCode(200);
+
+    String id = bob.req().delete(todos(ws) + "/plan").then().statusCode(200).extract().path("id");
+    String trash = "/api/v1/workspaces/" + ws + "/trash";
+    victor.req().get(trash).then().statusCode(200).body("files.filename", contains("plan")).body("files.deletedBy", contains("Bob"));
+    victor.req().get(trash + "/" + id).then().statusCode(200).body("content", startsWith("# plan"));
+    victor.req().post(trash + "/" + id + "/restore").then().statusCode(403);
+    mallory.req().get(trash).then().statusCode(404);
+    mallory.req().get(trash + "/" + id).then().statusCode(404);
+    mallory.req().post(trash + "/" + id + "/restore").then().statusCode(404);
+    // the id is only valid in its own workspace
+    alice.req().get("/api/v1/workspaces/" + alice.personalWorkspace() + "/trash/" + id).then().statusCode(404);
+
+    alice.req().post(trash + "/" + id + "/restore").then().statusCode(200);
+    alice.req().get(todos(ws)).then().body("find { it.filename == 'plan' }.hidden", is(false));
+    // everybody finds it as it was
+    victor.req().get(todos(ws)).then().body("find { it.filename == 'plan' }.hidden", is(true));
+  }
+
+  @Test
+  void theHistoryMovesToAnotherWorkspace() {
+    User alice = newUser("Alice");
+    User bob = newUser("Bob");
+    String from = createWorkspace(alice, "From");
+    String to = createWorkspace(alice, "To");
+    addMember(alice, from, bob, "editor").then().statusCode(201);
+    createFile(alice, from, "file").then().statusCode(201);
+    put(bob, from, "file", "by bob").then().statusCode(200);
+
+    transfer(alice, from, "file", "move", to, "moved").then().statusCode(200);
+    alice.req().get(todos(to) + "/moved/history").then().statusCode(200).body("author", contains("Alice"));
+  }
 }

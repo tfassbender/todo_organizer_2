@@ -5,6 +5,7 @@ import jakarta.inject.Inject;
 import net.tfassbender.todo.auth.UserStore;
 import net.tfassbender.todo.dto.TodoFileDto;
 import net.tfassbender.todo.dto.TodoSettingsDto;
+import net.tfassbender.todo.dto.TrashInfoDto;
 import net.tfassbender.todo.storage.AtomicFiles;
 import net.tfassbender.todo.storage.JsonFiles;
 import net.tfassbender.todo.workspace.WorkspaceService;
@@ -130,6 +131,42 @@ public class SettingsService {
       if (changed) {
         saveSettings(userId);
       }
+    }
+  }
+
+  /**
+   * Where a file is in the users' lists, to restore that after it was deleted. By user id, "" for the implicit user.
+   */
+  public synchronized Map<String, TrashInfoDto.Position> positionsOf(Collection<String> userIds, String workspaceId, String filename) {
+    Map<String, TrashInfoDto.Position> positions = new HashMap<>();
+    for (String userId : userIds) {
+      TrashInfoDto.Position position = new TrashInfoDto.Position();
+      position.hidden = isFileHidden(userId, workspaceId, filename);
+      position.order = settings(userId).fileOrder.getOrDefault(workspaceId, List.of()).indexOf(filename);
+      positions.put(key(userId), position);
+    }
+    return positions;
+  }
+
+  /**
+   * Puts a restored file back to its place in the lists of the users who are still members.
+   */
+  public synchronized void restorePositions(Collection<String> userIds, String workspaceId, String filename, Map<String, TrashInfoDto.Position> positions) {
+    for (String userId : userIds) {
+      TrashInfoDto.Position position = positions.get(key(userId));
+      if (position == null) {
+        continue;
+      }
+      TodoSettingsDto settings = settings(userId);
+      if (position.hidden) {
+        addIfAbsent(settings.hiddenFiles.computeIfAbsent(workspaceId, k -> new ArrayList<>()), filename);
+      }
+      if (position.order >= 0) {
+        List<String> order = settings.fileOrder.computeIfAbsent(workspaceId, k -> new ArrayList<>());
+        order.remove(filename);
+        order.add(Math.min(position.order, order.size()), filename);
+      }
+      saveSettings(userId);
     }
   }
 

@@ -23,6 +23,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -56,6 +57,8 @@ import kotlinx.coroutines.launch
 private const val PAGE_SEARCH = "search"
 private const val PAGE_SETTINGS = "settings"
 private const val PAGE_WORKSPACE = "workspace:" // followed by the id
+private const val PAGE_TRASH = "trash:" // followed by the id of the workspace
+private const val PAGE_HISTORY = "history:" // followed by the key of the file (OpenFile.key)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -95,6 +98,13 @@ fun MainScreen(container: AppContainer, session: SessionState.Ready, account: Se
             vm.message = null
         }
     }
+    LaunchedEffect(vm.deleted) {
+        vm.deleted?.let {
+            val result = snackbar.showSnackbar("\"${it.file.filename}\" was deleted.", actionLabel = "Undo", duration = SnackbarDuration.Long)
+            if (result == SnackbarResult.ActionPerformed) vm.undoDelete(it)
+            if (vm.deleted == it) vm.deleted = null
+        }
+    }
     // the editor's keyboard would cover the lower part of the drawer
     val focusManager = LocalFocusManager.current
     LaunchedEffect(drawerOpen) { if (drawerOpen) focusManager.clearFocus() }
@@ -122,6 +132,8 @@ fun MainScreen(container: AppContainer, session: SessionState.Ready, account: Se
         override fun newWorkspace() { newWorkspaceDialog = true }
         override fun search() { page = PAGE_SEARCH }
         override fun workspace(workspace: Workspace) { page = PAGE_WORKSPACE + workspace.id }
+        override fun history(workspace: Workspace, filename: String) { page = PAGE_HISTORY + OpenFile(workspace, filename).key }
+        override fun trash(workspace: Workspace) { page = PAGE_TRASH + workspace.id }
         override fun settings() { page = PAGE_SETTINGS }
     }
 
@@ -143,7 +155,7 @@ fun MainScreen(container: AppContainer, session: SessionState.Ready, account: Se
                         },
                         title = { TopBarTitle(vm) },
                         actions = {
-                            TopBarActions(vm, onSearch = { page = PAGE_SEARCH }, onLogout = { leaving(account::logout) }, loggedIn = session.user != null)
+                            TopBarActions(vm, onSearch = { page = PAGE_SEARCH }, onHistory = { page = PAGE_HISTORY + it.key }, onLogout = { leaving(account::logout) }, loggedIn = session.user != null)
                         },
                     )
                 },
@@ -178,6 +190,14 @@ fun MainScreen(container: AppContainer, session: SessionState.Ready, account: Se
                     onNameChanged = vm::reload, // the member lists show the name, too
                     onBack = back,
                 )
+                current.startsWith(PAGE_HISTORY) -> {
+                    val (workspaceId, filename) = current.removePrefix(PAGE_HISTORY).split('/', limit = 2)
+                    vm.workspaces.firstOrNull { it.workspace.id == workspaceId }?.let { HistoryPage(vm, it.workspace, filename, back) }
+                }
+                current.startsWith(PAGE_TRASH) -> {
+                    val workspaceId = current.removePrefix(PAGE_TRASH)
+                    vm.workspaces.firstOrNull { it.workspace.id == workspaceId }?.let { TrashPage(vm, it.workspace, back) }
+                }
                 session.user == null -> Unit // sharing needs user management
                 else -> WorkspacePage(vm, session.user, current.removePrefix(PAGE_WORKSPACE), back)
             }
@@ -217,7 +237,7 @@ private fun TopBarTitle(vm: TodoViewModel) {
 }
 
 @Composable
-private fun TopBarActions(vm: TodoViewModel, onSearch: () -> Unit, onLogout: () -> Unit, loggedIn: Boolean) {
+private fun TopBarActions(vm: TodoViewModel, onSearch: () -> Unit, onHistory: (OpenFile) -> Unit, onLogout: () -> Unit, loggedIn: Boolean) {
     val file = vm.open
     if (file != null && !vm.readOnly) {
         if (vm.hybrid) {
@@ -239,6 +259,11 @@ private fun TopBarActions(vm: TodoViewModel, onSearch: () -> Unit, onLogout: () 
             DropdownMenuItem(
                 text = { Text("Open all files in this view") },
                 onClick = { menu = false; vm.makeCurrentViewDefault() },
+            )
+            DropdownMenuItem(
+                text = { Text("History") },
+                leadingIcon = { Icon(painterResource(R.drawable.ic_history), null) },
+                onClick = { menu = false; onHistory(file) },
             )
         }
         DropdownMenuItem(
