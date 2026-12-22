@@ -61,6 +61,7 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("expand-sidebar-button")?.addEventListener("click", expandSidebar);
   document.getElementById("sidebar-backdrop").addEventListener("click", collapseSidebar);
 
+  document.getElementById("refresh-button").addEventListener("click", refreshAll);
   document.getElementById("file-header-menu").addEventListener("click", event => {
     event.stopPropagation();
     if (currentFile) openFileMenu(currentFile.workspaceId, currentFile.filename, event.currentTarget);

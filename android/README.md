@@ -48,6 +48,8 @@ Behavior worth knowing:
   409 opens the conflict dialog (keep mine / load theirs), a 404 means the file was moved or deleted (the text stays
   so it can be copied), a network error retries every 5 s. Switching files and leaving the app save first; coming
   back reloads the open file if it wasn't edited here.
+- **Refresh**: pull down in the editor or the drawer, the button in the drawer, or the ⋮ menu (`refreshAll()`): saves,
+  then loads the open file and the file list again.
 - **Login**: `/auth/token` returns a Bearer token. A 401 on any request ends the session and shows the login again.
   Registration and password reset open the web pages in the browser (they need the mail links anyway). With
   `todo.auth.mode=none` there is no login.

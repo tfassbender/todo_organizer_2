@@ -28,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -166,8 +167,9 @@ fun MainScreen(container: AppContainer, session: SessionState.Ready, account: Se
                     when {
                         vm.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                         file == null -> EmptyState()
-                        vm.hybrid -> HybridView(vm, Modifier.weight(1f))
-                        else -> EditorWithToolbar(vm, Modifier.weight(1f))
+                        else -> PullToRefreshBox(isRefreshing = vm.refreshing, onRefresh = vm::refreshAll, modifier = Modifier.weight(1f)) {
+                            if (vm.hybrid) HybridView(vm, Modifier.fillMaxSize()) else EditorWithToolbar(vm, Modifier.fillMaxSize())
+                        }
                     }
                 }
             }
@@ -247,7 +249,6 @@ private fun TopBarActions(vm: TodoViewModel, onSearch: () -> Unit, onHistory: (O
         }
     }
     var menu by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
     IconButton(onClick = { menu = true }) { Icon(painterResource(R.drawable.ic_more), contentDescription = "More") }
     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
         if (file != null) {
@@ -272,9 +273,9 @@ private fun TopBarActions(vm: TodoViewModel, onSearch: () -> Unit, onHistory: (O
             onClick = { menu = false; onSearch() },
         )
         DropdownMenuItem(
-            text = { Text("Reload") },
+            text = { Text("Refresh") },
             leadingIcon = { Icon(painterResource(R.drawable.ic_sync), null) },
-            onClick = { menu = false; scope.launch { vm.flush(); vm.onAppResumed() } },
+            onClick = { menu = false; vm.refreshAll() },
         )
         if (loggedIn) {
             DropdownMenuItem(

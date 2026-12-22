@@ -364,6 +364,7 @@ body.read-only #editor-toolbar {
 /* ----- history: older versions in place of the editor ----- */
 
 body.history-open #save-status,
+body.history-open #refresh-button,
 body.history-open #editor-toolbar,
 body.history-open #read-only-banner {
   display: none !important;

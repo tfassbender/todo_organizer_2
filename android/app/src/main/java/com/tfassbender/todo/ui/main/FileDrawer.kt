@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -14,11 +15,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -58,6 +61,7 @@ interface DrawerNavigation {
  * The file list, like the web sidebar: one collapsible group per workspace, the personal one first. Hidden
  * files and workspaces only appear in "Edit visibility" mode, with a checkbox to show them again.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FileDrawer(vm: TodoViewModel, user: User?, navigation: DrawerNavigation) {
     val scroll = rememberScrollState()
@@ -69,50 +73,53 @@ fun FileDrawer(vm: TodoViewModel, user: User?, navigation: DrawerNavigation) {
                 Text("TODO", style = AppType.title)
                 Text(user?.let { "${it.displayName} · ${it.email}" } ?: "No login (single user)", style = AppType.subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+            IconButton(onClick = vm::refreshAll, enabled = !vm.refreshing) { Icon(painterResource(R.drawable.ic_sync), contentDescription = "Refresh") }
             IconButton(onClick = navigation::search) { Icon(painterResource(R.drawable.ic_search), contentDescription = "Search") }
         }
         HorizontalDivider(color = AppColors.border, modifier = Modifier.padding(vertical = 8.dp))
 
-        Column(Modifier.weight(1f).onGloballyPositioned { viewport.coordinates = it }.verticalScroll(scroll)) {
-            for ((workspace, files) in vm.workspaces) {
-                if (workspace.hidden && !vm.showHidden) continue
-                val collapsed = workspace.id in vm.collapsed
-                WorkspaceHeader(
-                    workspace, files, collapsed, vm.showHidden,
-                    onToggle = { vm.toggleCollapsed(workspace) },
-                    onSetHidden = { vm.setWorkspaceHidden(workspace, it) },
-                    onSetAllHidden = { vm.setAllHidden(workspace, it) },
-                    onNewFile = { navigation.newFile(workspace) },
-                    onTrash = { navigation.trash(workspace) },
-                    onSettings = { navigation.workspace(workspace) },
-                )
-                if (collapsed) continue
+        PullToRefreshBox(isRefreshing = vm.refreshing, onRefresh = vm::refreshAll, modifier = Modifier.weight(1f)) {
+            Column(Modifier.fillMaxSize().onGloballyPositioned { viewport.coordinates = it }.verticalScroll(scroll)) {
+                for ((workspace, files) in vm.workspaces) {
+                    if (workspace.hidden && !vm.showHidden) continue
+                    val collapsed = workspace.id in vm.collapsed
+                    WorkspaceHeader(
+                        workspace, files, collapsed, vm.showHidden,
+                        onToggle = { vm.toggleCollapsed(workspace) },
+                        onSetHidden = { vm.setWorkspaceHidden(workspace, it) },
+                        onSetAllHidden = { vm.setAllHidden(workspace, it) },
+                        onNewFile = { navigation.newFile(workspace) },
+                        onTrash = { navigation.trash(workspace) },
+                        onSettings = { navigation.workspace(workspace) },
+                    )
+                    if (collapsed) continue
 
-                val shown = files.filter { vm.showHidden || !it.hidden }
-                if (shown.isEmpty()) {
-                    Text("No files", style = AppType.small.copy(fontStyle = FontStyle.Italic), modifier = Modifier.padding(start = 28.dp, top = 4.dp, bottom = 4.dp))
+                    val shown = files.filter { vm.showHidden || !it.hidden }
+                    if (shown.isEmpty()) {
+                        Text("No files", style = AppType.small.copy(fontStyle = FontStyle.Italic), modifier = Modifier.padding(start = 28.dp, top = 4.dp, bottom = 4.dp))
+                    }
+                    FileGroup(
+                        files = shown,
+                        selected = vm.open?.takeIf { it.workspace.id == workspace.id }?.filename,
+                        showHidden = vm.showHidden,
+                        canChangeVisibility = !workspace.hidden,
+                        actions = fileActions(workspace, sharing = user != null),
+                        viewport = viewport,
+                        onOpen = { navigation.openFile(workspace, it.filename) },
+                        onAction = { file, action ->
+                            when (action) {
+                                FileAction.Rename -> navigation.fileDialog(FileDialogMode.Rename, workspace, file.filename)
+                                FileAction.Copy -> navigation.fileDialog(FileDialogMode.Copy, workspace, file.filename)
+                                FileAction.Move -> navigation.fileDialog(FileDialogMode.Move, workspace, file.filename)
+                                FileAction.Share -> navigation.fileDialog(FileDialogMode.Share, workspace, file.filename)
+                                FileAction.History -> navigation.history(workspace, file.filename)
+                                FileAction.ToggleHidden -> vm.setHidden(workspace, file.filename, !file.hidden)
+                                FileAction.Delete -> navigation.deleteFile(workspace, file.filename)
+                            }
+                        },
+                        onReorder = { vm.reorder(workspace, it) },
+                    )
                 }
-                FileGroup(
-                    files = shown,
-                    selected = vm.open?.takeIf { it.workspace.id == workspace.id }?.filename,
-                    showHidden = vm.showHidden,
-                    canChangeVisibility = !workspace.hidden,
-                    actions = fileActions(workspace, sharing = user != null),
-                    viewport = viewport,
-                    onOpen = { navigation.openFile(workspace, it.filename) },
-                    onAction = { file, action ->
-                        when (action) {
-                            FileAction.Rename -> navigation.fileDialog(FileDialogMode.Rename, workspace, file.filename)
-                            FileAction.Copy -> navigation.fileDialog(FileDialogMode.Copy, workspace, file.filename)
-                            FileAction.Move -> navigation.fileDialog(FileDialogMode.Move, workspace, file.filename)
-                            FileAction.Share -> navigation.fileDialog(FileDialogMode.Share, workspace, file.filename)
-                            FileAction.History -> navigation.history(workspace, file.filename)
-                            FileAction.ToggleHidden -> vm.setHidden(workspace, file.filename, !file.hidden)
-                            FileAction.Delete -> navigation.deleteFile(workspace, file.filename)
-                        }
-                    },
-                    onReorder = { vm.reorder(workspace, it) },
-                )
             }
         }
 

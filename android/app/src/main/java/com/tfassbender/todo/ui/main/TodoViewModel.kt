@@ -74,6 +74,9 @@ class TodoViewModel(
         private set
     var loading by mutableStateOf(true)
         private set
+    /** While a refresh the user asked for is running. */
+    var refreshing by mutableStateOf(false)
+        private set
     /** "Edit visibility" mode: the drawer lists everything, with checkboxes. */
     var showHidden by mutableStateOf(false)
         private set
@@ -198,9 +201,11 @@ class TodoViewModel(
         when (val result = api.file(workspace.id, filename)) {
             is ApiResult.Failure -> handle(result.error)
             is ApiResult.Success -> {
-                open = OpenFile(workspace, filename).also { store.setLastFile(it.key) }
+                val file = OpenFile(workspace, filename)
+                open = file.also { store.setLastFile(it.key) }
                 contentGeneration++
                 val content = result.value.content.orEmpty()
+                updateCachedFile(file, content, result.value.icon)
                 editor = TextFieldValue(content, TextRange(lineEnd(content, line ?: 0)))
                 jumpLine = line
                 version = result.value.version
@@ -670,6 +675,7 @@ class TodoViewModel(
         saveJob?.cancel()
         contentGeneration++
         editor = TextFieldValue(content, TextRange(editor.selection.start.coerceAtMost(content.length)))
+        open?.let { updateCachedFile(it, content, file.icon) }
         version = file.version
         dirty = false
         saveState = SaveState.Saved
@@ -677,6 +683,7 @@ class TodoViewModel(
         canUndo = false
     }
 
+    /** Keeps the drawer (icon) and the search (content) in line with a file that was saved or loaded. */
     private fun updateCachedFile(file: OpenFile, content: String, icon: String?) {
         workspaces = workspaces.map { ws ->
             if (ws.workspace.id != file.workspace.id) ws
@@ -694,16 +701,32 @@ class TodoViewModel(
     fun onAppResumed() {
         // the first resume comes while the initial load is still running
         if (loading) return
+        viewModelScope.launch { reloadAll() }
+    }
+
+    /** Asked for by the user: loads the open file and the file list again. What was typed is saved first. */
+    fun refreshAll() {
+        if (refreshing) return
+        refreshing = true
         viewModelScope.launch {
-            val file = open
-            if (file != null && !dirty && !conflict) {
-                val result = api.file(file.workspace.id, file.filename)
-                if (result is ApiResult.Success && open?.key == file.key && !dirty && result.value.version != version) {
-                    replaceWithServerVersion(result.value)
-                }
+            try {
+                flush()
+                reloadAll()
+            } finally {
+                refreshing = false
             }
-            refresh()
         }
+    }
+
+    private suspend fun reloadAll() {
+        val file = open
+        if (file != null && !dirty && !conflict) {
+            val result = api.file(file.workspace.id, file.filename)
+            if (result is ApiResult.Success && open?.key == file.key && !dirty && result.value.version != version) {
+                replaceWithServerVersion(result.value)
+            }
+        }
+        refresh()
     }
 
     // --- view ---

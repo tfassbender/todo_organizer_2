@@ -418,6 +418,7 @@ function selectFile(workspaceId, filename) {
     .then(dto => {
       currentFile = { ...dto, workspaceId };
       updateCachedFile(workspaceId, dto);
+      updateFileIcon(workspaceId, dto); // the list may be older than the content
       markSelectedFile();
 
       editor.setValue(dto.content);
@@ -552,7 +553,26 @@ function updateCachedFile(workspaceId, dto) {
   }
 }
 
-// Fetches the current file again, because it might have been edited on another device in the meantime
+// The refresh button: loads the open file and the file lists again. What was typed is saved first.
+async function refreshAll() {
+  const button = document.getElementById('refresh-button');
+  if (button.disabled) return;
+  button.disabled = true;
+  button.firstElementChild.classList.add('fa-spin');
+  const shown = new Promise(resolve => setTimeout(resolve, 400)); // long enough to be noticed
+  try {
+    await flushSaves();
+    if (!hasUnsavedChanges) await reloadCurrentFile();
+    await loadWorkspaces();
+    await shown;
+  } finally {
+    button.disabled = false;
+    button.firstElementChild.classList.remove('fa-spin');
+  }
+}
+
+// Fetches the current file again, because it might have been edited on another device in the meantime.
+// Resolves when it is loaded.
 function reloadCurrentFile() {
   if (!currentFile) return;
 
@@ -566,7 +586,7 @@ function reloadCurrentFile() {
   const file = currentFile;
   const generation = editor.changeGeneration();
 
-  pendingSaves
+  return pendingSaves
     .then(() => fetch(todoUrl(file.workspaceId, file.filename)))
     .then(parseJsonResponse)
     .then(dto => {
