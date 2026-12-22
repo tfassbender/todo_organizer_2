@@ -18,6 +18,9 @@ The settings below go into `build/quarkus-app/config/application.properties`
 
 ## Production config
 
+`config/application.properties.example` explains the settings for one user and for several users.
+This is a config with accounts behind the tunnel:
+
 ```properties
 todos.path=/home/todo/.todos
 
@@ -58,10 +61,12 @@ Notes:
   someone could bypass the tunnel and send fake `X-Forwarded-For` headers. If
   `cloudflared` runs on another machine or in a container, bind to that network
   instead and put its address into `trusted-proxies`.
-- **Caching:** the static files are sent with `Cache-Control: no-cache`, so Cloudflare doesn't
-  store them. Version 2 allowed it: after updating from it, purge the
-  cache once (Cloudflare dashboard: Caching > Configuration > Purge Everything), otherwise
-  old and new files are mixed and the page looks broken.
+- **Caching:** the static files are sent with `Cache-Control: no-cache`, so Cloudflare checks
+  for a new version before it delivers them. For styles and scripts it tells the browser to
+  keep them for 4 hours, though (its "Browser Cache TTL"). If the page looks broken after an
+  update, press Ctrl+F5. After updating from version 2, also purge the Cloudflare cache once
+  (Caching > Configuration > Purge Everything). A cache rule "Bypass cache" for the hostname
+  should avoid both.
 - **Mail:** without working SMTP nobody can confirm their email address and log
   in. To test the setup, `quarkus.mailer.mock=true` logs the mails (including the
   links) instead of sending them.

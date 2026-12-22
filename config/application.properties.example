@@ -1,0 +1,77 @@
+# Example configuration of the TODO server
+#
+# Copy this file to "application.properties" in the same folder (quarkus-app/config/) and adapt it.
+# Restart the server after every change. Never publish your own file: it may contain a password.
+#
+# There are two ways to run the server:
+#   A) for one user, without a login            -> settings 1 and 2 are enough
+#   B) for several users, with email + password -> also set 2 to "users" and fill in section 3
+#
+# More details: doc/deployment.md in the project on GitHub.
+
+
+# === 1. Basics (always needed) ==========================================================================
+
+# Where the todo files are stored. The folder is created if it doesn't exist. Back it up regularly.
+# A relative path starts at the folder "quarkus-app". On Windows use "/", e.g. C:/Users/me/todos
+todos.path=../data
+
+quarkus.http.port=4711
+
+# Who can connect: 127.0.0.1 = only this computer (also right behind a reverse proxy or a tunnel on the
+# same machine), 0.0.0.0 = every device in the network
+quarkus.http.host=127.0.0.1
+
+# How long earlier versions of a file and deleted files are kept, in days
+todos.backup.days=30
+
+
+# === 2. One user or several users =======================================================================
+
+# none:  ONE USER, NO LOGIN. Everyone who can reach the server can read and change all files, so only use it
+#        on your own computer or in a network you trust - never directly on the internet.
+# users: SEVERAL USERS. Everyone logs in with email and password, has a personal workspace and can share
+#        workspaces with others. Needs section 3.
+#
+# You can switch later: the admin's account takes over the files of the version without a login.
+todo.auth.mode=none
+
+
+# === 3. Only for todo.auth.mode=users ===================================================================
+# Remove the "#" in front of the settings you need. They have no effect in mode "none".
+
+# --- Accounts ---
+# The account with this address is the admin. It can always register, and it owns the files that are
+# directly in todos.path. Register it first: https://<your address>/register.html
+#todo.admin.email=you@example.com
+
+# true: everyone who can reach the server can create an account, false: only the admin
+#todo.registration.enabled=false
+
+# The address users open in the browser. The links in the mails start with it.
+#todo.public-url=https://todo.example.com
+
+# Users have to log in again when they haven't used the app for this long (e.g. 14d, 12h)
+#todo.session.idle-timeout=14d
+
+# The login only works over HTTPS. Set this to false only to use it over plain HTTP in your own network.
+# The Android app always needs HTTPS.
+#todo.session.cookie-secure=true
+
+# --- Mail (SMTP) ---
+# Needed to confirm email addresses and to reset passwords: without it nobody can log in for the first time.
+#quarkus.mailer.from=TODO <todo@example.com>
+#quarkus.mailer.host=smtp.example.com
+#quarkus.mailer.port=587
+#quarkus.mailer.start-tls=REQUIRED
+#quarkus.mailer.username=your-smtp-user
+#quarkus.mailer.password=your-smtp-password
+# To try it out without a mail server: writes the mails with their links to the log instead of sending them
+#quarkus.mailer.mock=true
+
+# --- Behind a reverse proxy or tunnel on the same machine (e.g. cloudflared, nginx) ---
+# Takes the real client address from the proxy's headers, the limit for failed logins needs it.
+# Leave this out if there is no proxy.
+#quarkus.http.proxy.proxy-address-forwarding=true
+#quarkus.http.proxy.allow-x-forwarded=true
+#quarkus.http.proxy.trusted-proxies=127.0.0.1,0:0:0:0:0:0:0:1

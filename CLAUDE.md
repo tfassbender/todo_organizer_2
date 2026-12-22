@@ -38,7 +38,8 @@ and are served directly — a browser reload is enough in dev mode, no rebuild.
 
 `src/main/resources/application.properties` holds the defaults. In production the
 values are overridden by `build/quarkus-app/config/application.properties`
-(not in git).
+(not in git). `config/application.properties.example` explains the settings for both modes
+and is part of the release zip - keep it up to date.
 
 - `todos.path` — directory holding the `.todo` files. Settings live in
   `<todos.path>/.settings/todo-settings.json`.
@@ -230,7 +231,8 @@ variables instead of new color values.
   while `hasUnsavedChanges` is set.
 - Static files are served with `Cache-Control: no-cache` (revalidated on every load), because
   the frontend has no versioned file names - keep it that way. `max-age=0` isn't enough:
-  Cloudflare stores such files and delivers old ones after an update.
+  Cloudflare then delivers old files after an update. Behind Cloudflare, browsers may still keep
+  styles and scripts for 4 hours (see `doc/deployment.md`).
 - Leaving the tab flushes the pending save; returning reloads the current file
   (`visibilitychange` / `pageshow` in `file_handling.js`), because the file may
   have been edited on another device.
