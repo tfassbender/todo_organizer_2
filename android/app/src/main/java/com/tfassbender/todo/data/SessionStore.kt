@@ -2,14 +2,16 @@ package com.tfassbender.todo.data
 
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
+import com.tfassbender.todo.domain.OpenMode
 import kotlinx.coroutines.flow.first
 
 /**
- * What the app keeps between starts: the server address, the session token (encrypted), the files the user
- * switched to the other view , the collapsed workspaces and the last open file.
+ * What the app keeps between starts: the server address, the session token (encrypted), in which view files
+ * open, the collapsed workspaces and the last open file.
  */
 class SessionStore(private val dataStore: DataStore<Preferences>, private val cipher: TokenCipher) {
 
@@ -30,14 +32,18 @@ class SessionStore(private val dataStore: DataStore<Preferences>, private val ci
         }
     }
 
-    /** Files ("workspaceId/filename") shown in the other view than the user's default. */
-    suspend fun switchedFiles(): Set<String> = dataStore.data.first()[SWITCHED_FILES] ?: emptySet()
+    /** In which view files open. */
+    suspend fun openMode(): OpenMode = OpenMode.of(dataStore.data.first()[OPEN_MODE])
 
-    suspend fun setSwitched(key: String, switched: Boolean) {
-        dataStore.edit {
-            val current = it[SWITCHED_FILES] ?: emptySet()
-            it[SWITCHED_FILES] = if (switched) current + key else current - key
-        }
+    suspend fun setOpenMode(mode: OpenMode) {
+        dataStore.edit { it[OPEN_MODE] = mode.name }
+    }
+
+    /** Whether the last file was shown in the list view. */
+    suspend fun listView(): Boolean = dataStore.data.first()[LIST_VIEW] ?: false
+
+    suspend fun setListView(listView: Boolean) {
+        dataStore.edit { it[LIST_VIEW] = listView }
     }
 
     /** Ids of the workspaces whose files are folded away in the drawer. */
@@ -57,7 +63,8 @@ class SessionStore(private val dataStore: DataStore<Preferences>, private val ci
     private companion object {
         val SERVER_URL = stringPreferencesKey("server_url")
         val TOKEN = stringPreferencesKey("session_token")
-        val SWITCHED_FILES = stringSetPreferencesKey("switched_files")
+        val OPEN_MODE = stringPreferencesKey("open_mode")
+        val LIST_VIEW = booleanPreferencesKey("list_view")
         val COLLAPSED_WORKSPACES = stringSetPreferencesKey("collapsed_workspaces")
         val LAST_FILE = stringPreferencesKey("last_file")
     }

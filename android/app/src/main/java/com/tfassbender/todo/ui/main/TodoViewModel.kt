@@ -22,6 +22,7 @@ import com.tfassbender.todo.data.remote.Workspace
 import com.tfassbender.todo.data.remote.describe
 import com.tfassbender.todo.domain.FileOrder
 import com.tfassbender.todo.domain.LineTypes
+import com.tfassbender.todo.domain.OpenMode
 import com.tfassbender.todo.domain.PrefixToggle
 import com.tfassbender.todo.domain.TodoLine
 import com.tfassbender.todo.domain.SearchHit
@@ -113,9 +114,13 @@ class TodoViewModel(
     /** The file that was just deleted, for "Undo" in the snackbar. */
     var deleted by mutableStateOf<DeletedFile?>(null)
 
-    var preferredView by mutableStateOf(VIEW_EDITOR)
+    /** In which view files open. */
+    var openMode by mutableStateOf(OpenMode.DEFAULT)
         private set
-    private var switched by mutableStateOf<Set<String>>(emptySet())
+
+    /** The list view instead of the text view. */
+    var hybrid by mutableStateOf(false)
+        private set
 
     private var version: String? = null
     private var dirty = false
@@ -127,12 +132,10 @@ class TodoViewModel(
 
     val readOnly: Boolean get() = open?.workspace?.canEdit == false
 
-    /** The list view, if it is the user's default (server) xor the file was switched (this device). */
-    val hybrid: Boolean get() = open?.let { (preferredView == VIEW_HYBRID) != (it.key in switched) } ?: false
-
     init {
         viewModelScope.launch {
-            switched = store.switchedFiles()
+            openMode = store.openMode()
+            hybrid = store.listView()
             collapsed = store.collapsedWorkspaces()
             refresh(openFirst = true)
             serverVersion = (api.version() as? ApiResult.Success)?.value?.version
@@ -153,7 +156,6 @@ class TodoViewModel(
                     }
                 }
                 workspaces = loaded
-                (api.settings() as? ApiResult.Success)?.let { preferredView = it.value.preferredView }
 
                 // the open file may have been moved, deleted, or its workspace left
                 open?.let { file ->
@@ -202,6 +204,8 @@ class TodoViewModel(
             is ApiResult.Failure -> handle(result.error)
             is ApiResult.Success -> {
                 val file = OpenFile(workspace, filename)
+                // opening the same file again (e.g. from the search) doesn't change its view
+                if (open?.key != file.key) showListView(openMode.opensInList(hybrid))
                 open = file.also { store.setLastFile(it.key) }
                 contentGeneration++
                 val content = result.value.content.orEmpty()
@@ -292,7 +296,6 @@ class TodoViewModel(
             when (result) {
                 is ApiResult.Failure -> handle(result.error)
                 is ApiResult.Success -> {
-                    setSwitched("${workspace.id}/$filename", false)
                     deleted = DeletedFile(workspace, result.value)
                 }
             }
@@ -412,11 +415,6 @@ class TodoViewModel(
                     onDone(TransferResult(error, nameTaken = result.error is ApiError.Conflict, created = created))
                 }
                 is ApiResult.Success -> {
-                    val oldKey = "${source.id}/$filename"
-                    if (!copy && oldKey in switched) {
-                        setSwitched(oldKey, false)
-                        setSwitched("${workspace.id}/${result.value.filename}", true)
-                    }
                     refresh()
                     onDone(TransferResult(null, created = created))
                     if ((copy || workspace.id != source.id) && !isOpen(workspace, result.value.filename)) {
@@ -731,31 +729,23 @@ class TodoViewModel(
 
     // --- view ---
 
-    fun toggleView() {
-        val file = open ?: return
-        viewModelScope.launch { setSwitched(file.key, file.key !in switched) }
+    fun toggleView() = showListView(!hybrid)
+
+    private fun showListView(listView: Boolean) {
+        if (hybrid == listView) return
+        hybrid = listView
+        viewModelScope.launch { store.setListView(listView) }
     }
 
-    private suspend fun setSwitched(key: String, now: Boolean) {
-        if (now == key in switched) return
-        switched = if (now) switched + key else switched - key
-        store.setSwitched(key, now)
+    fun changeOpenMode(mode: OpenMode) {
+        openMode = mode
+        viewModelScope.launch { store.setOpenMode(mode) }
     }
 
-    /** Makes the view of the open file the default for all files (stored on the server). */
-    fun makeCurrentViewDefault() {
-        val file = open ?: return
-        val view = if (hybrid) VIEW_HYBRID else VIEW_EDITOR
-        viewModelScope.launch {
-            when (val result = api.setPreferredView(view)) {
-                is ApiResult.Failure -> handle(result.error)
-                is ApiResult.Success -> {
-                    preferredView = view
-                    setSwitched(file.key, false)
-                    message = "New files open in the ${if (view == VIEW_HYBRID) "list" else "text"} view."
-                }
-            }
-        }
+    /** From now on every file opens in the view of the current one. */
+    fun openAllInCurrentView() {
+        changeOpenMode(if (hybrid) OpenMode.List else OpenMode.Text)
+        message = "Files now open in the ${if (hybrid) "list" else "text"} view. You can change this in the settings."
     }
 
     private fun handle(error: ApiError) {
@@ -776,8 +766,6 @@ class TodoViewModel(
     }
 
     companion object {
-        const val VIEW_EDITOR = "editor"
-        const val VIEW_HYBRID = "hybrid"
         private const val UNSAVED = "Your last changes to the open file aren't saved yet. Please try again."
         private const val SAVE_DELAY_MS = 700L
         private const val RETRY_DELAY_MS = 5000L

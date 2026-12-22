@@ -67,8 +67,8 @@ The REST API is under `/api/v1` (plus `/auth`):
 - `rest/HistoryResource` — `…/todos/{file}/history`: list, read and restore earlier
   versions. `rest/TrashResource` — `/api/v1/workspaces/{ws}/trash`: list, read and
   restore deleted files. Viewers can read both, restoring needs editor rights.
-- `rest/SettingsResource` — `/api/v1/settings`: hidden files/workspaces, the
-  sidebar order and the Android app's default view (`preferredView`) of the current user. `rest/VersionResource` — `/api/v1/version`,
+- `rest/SettingsResource` — `/api/v1/settings`: hidden files/workspaces and
+  the sidebar order of the current user (`preferredView` is no longer used by the app). `rest/VersionResource` — `/api/v1/version`,
   `rest/LineTypesResource` — `/api/v1/line-types` (both public).
 - OpenAPI: `rest/TodoApiDefinition` (info, tags, security schemes) plus
   `@Operation`/`@APIResponse` on every endpoint. Served at `/api/v1/openapi`

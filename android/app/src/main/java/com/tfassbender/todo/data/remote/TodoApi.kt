@@ -153,8 +153,6 @@ class TodoApi(baseUrl: String, private val client: OkHttpClient, private val tok
 
     // --- settings ---
 
-    suspend fun settings(): ApiResult<ViewSettings> = get(url("api", "v1", "settings")) { json.decodeFromString(it) }
-
     suspend fun setHidden(workspaceId: String, filename: String?, hidden: Boolean): ApiResult<Unit> =
         send(Request.Builder().url(url("api", "v1", "settings", "hidden"))
             .put(jsonBody(json.encodeToString(HiddenRequest(workspaceId, filename, hidden))))) { }
@@ -162,10 +160,6 @@ class TodoApi(baseUrl: String, private val client: OkHttpClient, private val tok
     suspend fun setOrder(workspaceId: String, filenames: List<String>): ApiResult<Unit> =
         send(Request.Builder().url(url("api", "v1", "settings", "order"))
             .put(jsonBody(json.encodeToString(OrderRequest(workspaceId, filenames))))) { }
-
-    suspend fun setPreferredView(view: String): ApiResult<Unit> =
-        send(Request.Builder().url(url("api", "v1", "settings", "view"))
-            .put(jsonBody(json.encodeToString(ViewRequest(view))))) { }
 
     // --- plumbing ---
 

@@ -189,6 +189,7 @@ fun MainScreen(container: AppContainer, session: SessionState.Ready, account: Se
                 )
                 current == PAGE_SETTINGS -> SettingsPage(
                     account, session.user, session.api.serverUrl, vm.serverVersion, ::leaving,
+                    openMode = vm.openMode, onOpenMode = vm::changeOpenMode,
                     onNameChanged = vm::reload, // the member lists show the name, too
                     onBack = back,
                 )
@@ -241,11 +242,12 @@ private fun TopBarTitle(vm: TodoViewModel) {
 @Composable
 private fun TopBarActions(vm: TodoViewModel, onSearch: () -> Unit, onHistory: (OpenFile) -> Unit, onLogout: () -> Unit, loggedIn: Boolean) {
     val file = vm.open
-    if (file != null && !vm.readOnly) {
-        if (vm.hybrid) {
-            IconButton(onClick = vm::toggleView) { Icon(painterResource(R.drawable.ic_pencil), contentDescription = "Text view") }
-        } else {
+    if (file != null) {
+        if (!vm.hybrid && !vm.readOnly) {
             IconButton(onClick = vm::undo, enabled = vm.canUndo) { Icon(painterResource(R.drawable.ic_undo), contentDescription = "Undo") }
+        }
+        IconButton(onClick = vm::toggleView) {
+            Icon(painterResource(if (vm.hybrid) R.drawable.ic_pencil else R.drawable.ic_list), contentDescription = if (vm.hybrid) "Text view" else "List view")
         }
     }
     var menu by remember { mutableStateOf(false) }
@@ -259,7 +261,7 @@ private fun TopBarActions(vm: TodoViewModel, onSearch: () -> Unit, onHistory: (O
             )
             DropdownMenuItem(
                 text = { Text("Open all files in this view") },
-                onClick = { menu = false; vm.makeCurrentViewDefault() },
+                onClick = { menu = false; vm.openAllInCurrentView() },
             )
             DropdownMenuItem(
                 text = { Text("History") },

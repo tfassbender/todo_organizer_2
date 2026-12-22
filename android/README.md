@@ -35,7 +35,7 @@ the release build talks HTTPS only.
   - `TodoLines` – a file as lines with indentation, type and text for the list view. Only edited lines are written
     again, so viewing a file never changes it.
 - `data/` – `remote/TodoApi` (OkHttp, kotlinx.serialization; the contract is `../doc/api/openapi.yaml`),
-  `SessionStore` (DataStore: server address, session token, per-file view switches, collapsed workspaces, the last open file) and `TokenCipher` (the token is
+  `SessionStore` (DataStore: server address, session token, the view files open in, collapsed workspaces, the last open file) and `TokenCipher` (the token is
   encrypted with an AES key of the Android Keystore).
 - `ui/` – `SessionViewModel` (server address → login → ready, account requests), `setup/` (connect, login, offline),
   `main/` (`TodoViewModel`, the drawer with the files, the text editor, the list view, the file dialogs, and the
@@ -53,8 +53,8 @@ Behavior worth knowing:
 - **Login**: `/auth/token` returns a Bearer token. A 401 on any request ends the session and shows the login again.
   Registration and password reset open the web pages in the browser (they need the mail links anyway). With
   `todo.auth.mode=none` there is no login.
-- **Views**: the default view is a per-user setting on the server (`PUT /api/v1/settings/view`, menu "Open all files
-  in this view"); switching a single file is remembered on the device.
+- **Views**: a setting of the device (`OpenMode`) decides in which view a file opens: like the previous file (default),
+  text or list. The button next to the ⋮ menu switches; "Open all files in this view" in that menu changes the setting.
 - **Files**: the ⋮ button (or a long press) opens the menu; a long press and drag reorders the files of a workspace.
   Renaming or moving the open file saves it first and holds `saveMutex`, so no save can hit the old name.
 - **Requests that save are never cancelled**: the server may store a cancelled `PUT`, and without its new version the

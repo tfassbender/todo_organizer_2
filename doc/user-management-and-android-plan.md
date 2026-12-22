@@ -164,8 +164,9 @@ the design is simpler, and a single server gains nothing from statelessness.
 - **Optional view: hybrid list** ([mockup C](mockups/android-c-hybrid.png)).
   Each line is an icon row. Tapping a row opens an inline edit card with type
   chips and indent, outdent and delete buttons.
-- Both views are in the MVP. A per-user setting stored on the server picks the
-  default view (default: editor), and you can switch per file from the top bar.
+- Both views are in the MVP. A setting on the device picks the view a file
+  opens in (default: the same view as the previous file), and a button in the
+  top bar switches.
 - [Mockup A](mockups/android-a-list.png) (a pure list with swipe actions) was
   rejected and is kept for reference.
 - Online only for the MVP. Offline editing and sync come later.

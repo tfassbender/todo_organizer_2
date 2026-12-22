@@ -5,12 +5,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -21,11 +24,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.tfassbender.todo.BuildConfig
 import com.tfassbender.todo.data.remote.User
+import com.tfassbender.todo.domain.OpenMode
 import com.tfassbender.todo.ui.SessionViewModel
 import com.tfassbender.todo.ui.setup.Message
 import com.tfassbender.todo.ui.theme.AppColors
@@ -35,7 +40,7 @@ private const val AUTHOR = "Tobias Faßbender"
 private const val PROJECT_URL = "https://github.com/tfassbender/todo_organizer_2"
 
 /**
- * The server, the user's account ([user] is null in auth mode "none") and the versions. What ends the session or leaves
+ * In which view files open, the server, the user's account ([user] is null in auth mode "none") and the versions. What ends the session or leaves
  * the server runs through [leaving], which saves the open file first.
  */
 @Composable
@@ -45,6 +50,8 @@ fun SettingsPage(
     serverUrl: String,
     serverVersion: String?,
     leaving: (action: () -> Unit) -> Unit,
+    openMode: OpenMode,
+    onOpenMode: (OpenMode) -> Unit,
     onNameChanged: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -72,6 +79,20 @@ fun SettingsPage(
             Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            Text("View of an opened file", style = AppType.headline)
+            Column(Modifier.selectableGroup()) {
+                for (mode in OpenMode.entries) {
+                    Row(
+                        Modifier.fillMaxWidth().selectable(selected = mode == openMode, role = Role.RadioButton, onClick = { onOpenMode(mode) }).padding(vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        RadioButton(selected = mode == openMode, onClick = null)
+                        Text(mode.label, style = AppType.body)
+                    }
+                }
+            }
+            HorizontalDivider(color = AppColors.border)
+
             if (user != null) {
                 Text("Account", style = AppType.headline)
                 Text(user.email, style = AppType.small)

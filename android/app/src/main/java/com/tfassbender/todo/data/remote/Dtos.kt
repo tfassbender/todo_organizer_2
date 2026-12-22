@@ -87,13 +87,6 @@ data class TrashedFile(
 )
 
 @Serializable
-data class ViewSettings(
-    val hiddenWorkspaces: List<String> = emptyList(),
-    /** "editor" or "hybrid" */
-    val preferredView: String = "editor",
-)
-
-@Serializable
 internal data class ErrorResponse(val errorMessage: String? = null)
 
 @Serializable
@@ -101,9 +94,6 @@ internal data class LoginRequest(val email: String, val password: String, val de
 
 @Serializable
 internal data class HiddenRequest(val workspaceId: String, val filename: String?, val hidden: Boolean)
-
-@Serializable
-internal data class ViewRequest(val view: String)
 
 @Serializable
 internal data class OrderRequest(val workspaceId: String, val filenames: List<String>)
