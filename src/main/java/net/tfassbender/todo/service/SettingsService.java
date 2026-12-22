@@ -64,7 +64,6 @@ public class SettingsService {
     settings.hiddenFiles.forEach((ws, files) -> copy.hiddenFiles.put(ws, List.copyOf(files)));
     copy.hiddenWorkspaces = List.copyOf(settings.hiddenWorkspaces);
     settings.fileOrder.forEach((ws, files) -> copy.fileOrder.put(ws, List.copyOf(files)));
-    copy.preferredView = settings.preferredView;
     return copy;
   }
 
@@ -90,11 +89,6 @@ public class SettingsService {
     if (changed) {
       saveSettings(userId);
     }
-  }
-
-  public synchronized void setPreferredView(String userId, String view) {
-    settings(userId).preferredView = view;
-    saveSettings(userId);
   }
 
   /**
@@ -209,7 +203,6 @@ public class SettingsService {
     defaults.hiddenFiles.forEach((ws, files) -> migrated.hiddenFiles.put(ws, new ArrayList<>(files)));
     migrated.hiddenWorkspaces = new ArrayList<>(defaults.hiddenWorkspaces);
     defaults.fileOrder.forEach((ws, files) -> migrated.fileOrder.put(ws, new ArrayList<>(files)));
-    migrated.preferredView = defaults.preferredView;
     settingsByUser.put(key(userId), migrated);
     saveSettings(userId);
   }
@@ -234,7 +227,6 @@ public class SettingsService {
     if (settings.hiddenFiles == null) settings.hiddenFiles = new HashMap<>();
     if (settings.hiddenWorkspaces == null) settings.hiddenWorkspaces = new ArrayList<>();
     if (settings.fileOrder == null) settings.fileOrder = new HashMap<>();
-    if (settings.preferredView == null) settings.preferredView = TodoSettingsDto.VIEW_EDITOR;
     settingsByUser.put(key(userId), settings);
 
     if (settings.openedFiles != null) {

@@ -23,7 +23,7 @@ public class TempTodosDirProfile implements QuarkusTestProfile {
       Files.createDirectories(TODOS_DIR.resolve(".settings"));
       Files.writeString(TODOS_DIR.resolve("legacy-open.todo"), "# open\n");
       Files.writeString(TODOS_DIR.resolve("legacy-closed.todo"), "# closed\n");
-      Files.writeString(TODOS_DIR.resolve(".settings/todo-settings.json"), "{\"openedFiles\":[\"legacy-open\"]}");
+      Files.writeString(TODOS_DIR.resolve(".settings/todo-settings.json"), "{\"openedFiles\":[\"legacy-open\"],\"preferredView\":\"hybrid\"}");
     }
     catch (IOException e) {
       throw new UncheckedIOException(e);

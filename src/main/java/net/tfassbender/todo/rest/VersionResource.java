@@ -22,7 +22,8 @@ import java.util.Map;
 @Path("/api/v1/version")
 public class VersionResource {
 
-  @ConfigProperty(name = "application.version")
+  /** The project version of the Gradle build (gradle.properties). */
+  @ConfigProperty(name = "quarkus.application.version")
   String applicationVersion;
 
   @GET

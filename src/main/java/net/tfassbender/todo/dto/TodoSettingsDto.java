@@ -25,13 +25,6 @@ public class TodoSettingsDto {
    * Sidebar order of the filenames by workspace id. Files missing here come last, sorted by name.
    */
   public Map<String, List<String>> fileOrder = new HashMap<>();
-  /**
-   * The view the Android app opens files in: "editor" (styled text) or "hybrid" (one row per line).
-   */
-  public String preferredView = VIEW_EDITOR;
-
-  public static final String VIEW_EDITOR = "editor";
-  public static final String VIEW_HYBRID = "hybrid";
 
   /**
    * Format of version 2 (open/close instead of hidden/visible). Only read, to migrate old settings files: files that

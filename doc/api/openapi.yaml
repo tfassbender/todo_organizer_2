@@ -12,7 +12,7 @@ info:
 
     **Errors** come as `{"errorMessage": "..."}`. Workspaces the user is no member of answer 404, too low a role 403, too many attempts 429.
   title: TODO Organizer API
-  version: 2.1.1
+  version: 3.0.0
 tags:
 - name: Auth
   description: Accounts and sessions (auth mode users)
@@ -226,8 +226,6 @@ components:
             type: array
             items:
               type: string
-        preferredView:
-          type: string
         openedFiles:
           type: array
           items:
@@ -270,11 +268,6 @@ components:
         displayName:
           type: string
         role:
-          type: string
-    View:
-      type: object
-      properties:
-        view:
           type: string
     WorkspaceViewDto:
       type: object
@@ -368,24 +361,6 @@ paths:
                 $ref: "#/components/schemas/TodoSettingsDto"
         "400":
           description: Bad Request
-      security:
-      - bearer: []
-      - cookie: []
-  /api/v1/settings/view:
-    put:
-      summary: Choose the view the Android app opens files in
-      description: "editor (styled text, the default) or hybrid (one row per line)."
-      tags:
-      - Settings
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/View"
-        required: true
-      responses:
-        "400":
-          description: Unknown view
       security:
       - bearer: []
       - cookie: []

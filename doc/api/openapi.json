@@ -3,7 +3,7 @@
   "info" : {
     "description" : "REST API of the TODO organizer, used by the web frontend and the Android app.\n\n**Auth modes.** With `todo.auth.mode=none` there is no login and exactly one workspace, `default`. With `todo.auth.mode=users` every endpoint except the public ones needs a session: the web app gets an HttpOnly cookie from `POST /auth/login`, apps get a token from `POST /auth/token` and send it as `Authorization: Bearer <token>`. Sessions expire after `todo.session.idle-timeout` without requests. `GET /auth/status` tells which mode is active.\n\n**Files** are identified by workspace id and filename (without the `.todo` extension). Filenames must not contain `/`, `\\` or control characters.\n\n**Conflicts.** GET and PUT return the file's `version` (also as `ETag`). Send it back in `If-Match` on PUT: if someone changed the file in the meantime, the answer is 409 and nothing is written.\n\n**Errors** come as `{\"errorMessage\": \"...\"}`. Workspaces the user is no member of answer 404, too low a role 403, too many attempts 429.",
     "title" : "TODO Organizer API",
-    "version" : "2.1.1"
+    "version" : "3.0.0"
   },
   "tags" : [ {
     "name" : "Auth",
@@ -327,9 +327,6 @@
               }
             }
           },
-          "preferredView" : {
-            "type" : "string"
-          },
           "openedFiles" : {
             "type" : "array",
             "items" : {
@@ -394,14 +391,6 @@
             "type" : "string"
           },
           "role" : {
-            "type" : "string"
-          }
-        }
-      },
-      "View" : {
-        "type" : "object",
-        "properties" : {
-          "view" : {
             "type" : "string"
           }
         }
@@ -541,33 +530,6 @@
           },
           "400" : {
             "description" : "Bad Request"
-          }
-        },
-        "security" : [ {
-          "bearer" : [ ]
-        }, {
-          "cookie" : [ ]
-        } ]
-      }
-    },
-    "/api/v1/settings/view" : {
-      "put" : {
-        "summary" : "Choose the view the Android app opens files in",
-        "description" : "editor (styled text, the default) or hybrid (one row per line).",
-        "tags" : [ "Settings" ],
-        "requestBody" : {
-          "content" : {
-            "application/json" : {
-              "schema" : {
-                "$ref" : "#/components/schemas/View"
-              }
-            }
-          },
-          "required" : true
-        },
-        "responses" : {
-          "400" : {
-            "description" : "Unknown view"
           }
         },
         "security" : [ {

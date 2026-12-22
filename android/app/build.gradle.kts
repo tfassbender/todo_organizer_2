@@ -7,9 +7,11 @@ plugins {
 }
 
 // --- Version -----------------------------------------------------------------------------------
-// The only place to change for a release. versionCode is derived from it and must grow with every
-// update: MAJOR * 10000 + MINOR * 100 + PATCH (1.0.0 -> 10000).
-val appVersion = "1.0.0"
+// The app has the same version as the server: it is defined in ../gradle.properties. versionCode is derived
+// from it and must grow with every update: MAJOR * 10000 + MINOR * 100 + PATCH (3.0.0 -> 30000).
+val appVersion: String = Properties().apply {
+    load(providers.fileContents(rootProject.layout.projectDirectory.file("../gradle.properties")).asText.get().reader())
+}.getProperty("version")
 val appVersionCode = appVersion.split(".").map(String::toInt).let { (major, minor, patch) ->
     require(minor < 100 && patch < 100) { "minor and patch must be < 100" }
     major * 10_000 + minor * 100 + patch

@@ -99,7 +99,7 @@ class WorkspaceTodoResourceTest {
 
   @Test
   void versionIsReturned() {
-    given().get("/api/v1/version").then().statusCode(200).body("version", notNullValue());
+    given().get("/api/v1/version").then().statusCode(200).body("version", matchesPattern("\\d+\\.\\d+\\.\\d+"));
   }
 
   // --- migration of version 2 settings ---
@@ -454,15 +454,6 @@ class WorkspaceTodoResourceTest {
     List<String> names = list().stream().map(f -> (String) f.get("filename")).toList();
     assertTrue(names.indexOf("order-2") < names.indexOf("order-1"));
     assertEquals(0, names.indexOf("order-2"));
-  }
-
-  @Test
-  void thePreferredAndroidViewIsStored() {
-    given().get("/api/v1/settings").then().body("preferredView", is("editor"));
-    given().contentType(ContentType.JSON).body(Map.of("view", "hybrid")).put("/api/v1/settings/view").then() //
-            .statusCode(200).body("preferredView", is("hybrid"));
-    given().contentType(ContentType.JSON).body(Map.of("view", "table")).put("/api/v1/settings/view").then().statusCode(400);
-    given().contentType(ContentType.JSON).body(Map.of("view", "editor")).put("/api/v1/settings/view").then().statusCode(200);
   }
 
   @Test

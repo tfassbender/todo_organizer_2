@@ -20,6 +20,9 @@ cd build/quarkus-app && java -jar quarkus-run.jar
 Use the wrapper (Gradle 8.14): Quarkus 3.33 does not build with older Gradle versions
 such as a system-wide 8.7.
 
+The version of the server **and** the app is `version` in `gradle.properties` - bump it there on
+release. Both apps show it in their settings.
+
 Android app: a separate Gradle build in `android/` (own wrapper, Android Studio's JDK);
 commands and structure are in `android/README.md`. It loads the line type rules from the
 server and its unit tests read `src/main/resources/line-types.json`, so a rule change is
@@ -39,7 +42,6 @@ values are overridden by `build/quarkus-app/config/application.properties`
 
 - `todos.path` — directory holding the `.todo` files. Settings live in
   `<todos.path>/.settings/todo-settings.json`.
-- `application.version` — shown in the settings modal; bump it on release.
 - `todo.auth.mode` — `none` (no login, `todos.path` is the only workspace) or
   `users` (email/password accounts). `todo.auth.password` is gone; it only logs a warning.
 - `todo.admin.email` — in `users` mode the account with this email is the admin.
@@ -68,7 +70,7 @@ The REST API is under `/api/v1` (plus `/auth`):
   versions. `rest/TrashResource` — `/api/v1/workspaces/{ws}/trash`: list, read and
   restore deleted files. Viewers can read both, restoring needs editor rights.
 - `rest/SettingsResource` — `/api/v1/settings`: hidden files/workspaces and
-  the sidebar order of the current user (`preferredView` is no longer used by the app). `rest/VersionResource` — `/api/v1/version`,
+  the sidebar order of the current user. `rest/VersionResource` — `/api/v1/version`,
   `rest/LineTypesResource` — `/api/v1/line-types` (both public).
 - OpenAPI: `rest/TodoApiDefinition` (info, tags, security schemes) plus
   `@Operation`/`@APIResponse` on every endpoint. Served at `/api/v1/openapi`

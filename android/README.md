@@ -71,5 +71,5 @@ Behavior worth knowing:
 1. Signing: `signing/` (gitignored, the repo is public) contains the keystore and `keystore.properties` with
    `storeFile`, `storePassword`, `keyAlias` and `keyPassword` - the same setup as the owner's other apps. Every update
    must be signed with the same key. Without `signing/` the release build is unsigned.
-2. Raise `appVersion` in `app/build.gradle.kts` (versionCode is derived from it), then `./gradlew assembleRelease`.
-3. The server must be version 3 or newer (`/api/v1`, `/api/v1/line-types`).
+2. Raise `version` in `../gradle.properties` (server and app share it, versionCode is derived from it), then `./gradlew assembleRelease`.
+3. Update the server, too: it is released with the same version (the app needs at least 3.0.0).

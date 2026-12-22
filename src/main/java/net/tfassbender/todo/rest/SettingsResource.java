@@ -3,7 +3,6 @@ package net.tfassbender.todo.rest;
 import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.media.Content;
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
-import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
 import org.eclipse.microprofile.openapi.annotations.security.SecurityRequirement;
 import org.eclipse.microprofile.openapi.annotations.security.SecurityRequirements;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
@@ -78,19 +77,6 @@ public class SettingsResource {
       }
       settingsService.setFileHidden(userId, request.workspaceId, request.filename, request.hidden);
     }
-    return get();
-  }
-
-  @PUT
-  @Path("/view")
-  @Operation(summary = "Choose the view the Android app opens files in", description = "editor (styled text, the default) or hybrid (one row per line).")
-  @APIResponse(responseCode = "400", description = "Unknown view")
-  public TodoSettingsDto setView(WorkspaceRequests.View request) {
-    String view = request == null ? null : request.view;
-    if (!TodoSettingsDto.VIEW_EDITOR.equals(view) && !TodoSettingsDto.VIEW_HYBRID.equals(view)) {
-      throw new ApiException(Response.Status.BAD_REQUEST, "The view must be editor or hybrid");
-    }
-    settingsService.setPreferredView(userContext.getUserId(), view);
     return get();
   }
 
