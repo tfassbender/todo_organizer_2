@@ -95,6 +95,8 @@ fun FileGroup(
     files: List<TodoFile>,
     selected: String?,
     showHidden: Boolean,
+    /** False for a hidden workspace: its files are hidden anyway. */
+    canChangeVisibility: Boolean,
     actions: List<FileAction>,
     viewport: DrawerViewport,
     onOpen: (TodoFile) -> Unit,
@@ -171,7 +173,7 @@ fun FileGroup(
                             .padding(start = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        if (showHidden) Checkbox(checked = !file.hidden, onCheckedChange = { onAction(file, FileAction.ToggleHidden) })
+                        if (showHidden) Checkbox(checked = !file.hidden, enabled = canChangeVisibility, onCheckedChange = { onAction(file, FileAction.ToggleHidden) })
                         FileIcon(file)
                         Spacer(Modifier.size(12.dp))
                         Text(

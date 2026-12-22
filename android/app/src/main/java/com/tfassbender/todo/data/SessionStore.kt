@@ -9,7 +9,7 @@ import kotlinx.coroutines.flow.first
 
 /**
  * What the app keeps between starts: the server address, the session token (encrypted), the files the user
- * switched to the other view and the collapsed workspaces.
+ * switched to the other view , the collapsed workspaces and the last open file.
  */
 class SessionStore(private val dataStore: DataStore<Preferences>, private val cipher: TokenCipher) {
 
@@ -47,10 +47,18 @@ class SessionStore(private val dataStore: DataStore<Preferences>, private val ci
         dataStore.edit { it[COLLAPSED_WORKSPACES] = ids }
     }
 
+    /** The file ("workspaceId/filename") to open again at the next start. */
+    suspend fun lastFile(): String? = dataStore.data.first()[LAST_FILE]
+
+    suspend fun setLastFile(key: String) {
+        dataStore.edit { it[LAST_FILE] = key }
+    }
+
     private companion object {
         val SERVER_URL = stringPreferencesKey("server_url")
         val TOKEN = stringPreferencesKey("session_token")
         val SWITCHED_FILES = stringSetPreferencesKey("switched_files")
         val COLLAPSED_WORKSPACES = stringSetPreferencesKey("collapsed_workspaces")
+        val LAST_FILE = stringPreferencesKey("last_file")
     }
 }

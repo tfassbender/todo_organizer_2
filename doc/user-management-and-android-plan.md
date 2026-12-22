@@ -1,6 +1,6 @@
 # Plan: User Management, Sharing and Android App
 
-Status: phases 1 to 7 implemented (2026-12-22); next is phase 8 (later ideas) or 9 (web design rework).
+Status: phases 1 to 7 and 9 implemented (2026-12-22); phase 8 collects later ideas.
 Related: [bugs-and-enhancements.md](bugs-and-enhancements.md), mockups in [mockups/](mockups/).
 
 ## Goals
@@ -199,5 +199,6 @@ the design is simpler, and a single server gains nothing from statelessness.
    logged in. *(done; only registration and password reset still open the web pages)*
 8. **Later:** offline mode, 3-way merge, trash/history, Android widgets.
 9. **Web design rework:** a new styling for the whole web app (sidebar, editor
-   chrome, dialogs, login pages, mobile layout). The current CSS predates the
-   other phases.
+   chrome, dialogs, login pages, mobile layout). *(done: the look of the
+   Android app, shared colors in `theme.css`; file name and save status above the editor,
+   search at the top of the sidebar, drawer closes after choosing a file)*

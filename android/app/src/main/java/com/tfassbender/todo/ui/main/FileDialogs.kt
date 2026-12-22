@@ -143,13 +143,13 @@ fun DeleteFileDialog(workspace: Workspace, filename: String, user: User?, onDele
     )
 }
 
-/** Asks for a name and - with more than one editable workspace - where to create the file. */
+/** Asks for a name and - with more than one editable workspace - where to create the file ([preselected]). */
 @Composable
-fun NewFileDialog(vm: TodoViewModel, onDismiss: () -> Unit) {
+fun NewFileDialog(vm: TodoViewModel, preselected: Workspace?, onDismiss: () -> Unit) {
     val editable = vm.workspaces.map { it.workspace }.filter { it.canEdit }
     var name by remember { mutableStateOf("") }
     var workspace by remember {
-        mutableStateOf(editable.firstOrNull { it.id == vm.open?.workspace?.id } ?: editable.firstOrNull())
+        mutableStateOf(editable.firstOrNull { it.id == (preselected ?: vm.open?.workspace)?.id } ?: editable.firstOrNull())
     }
     AlertDialog(
         onDismissRequest = onDismiss,

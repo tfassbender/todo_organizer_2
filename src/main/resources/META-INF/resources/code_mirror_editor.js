@@ -1,6 +1,6 @@
 const editor = CodeMirror.fromTextArea(document.getElementById('editor'), {
   mode: 'markdown',
-  theme: 'dracula',
+  theme: 'todo', // editor_highlighting.css,
   lineNumbers: true,
   lineWrapping: true,
   keyMap: 'sublime',
@@ -170,7 +170,7 @@ addHighlighting();
 editor.on('change', (cm, change) => {
   // Content set via setValue() was just loaded from the backend, so there is nothing to save
   if (change.origin !== 'setValue' && !cm.getOption('readOnly')) {
-    hasUnsavedChanges = true;
+    setUnsavedChanges(true);
     debouncedSave();
   }
   addHighlighting();

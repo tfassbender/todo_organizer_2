@@ -35,7 +35,7 @@ the release build talks HTTPS only.
   - `TodoLines` – a file as lines with indentation, type and text for the list view. Only edited lines are written
     again, so viewing a file never changes it.
 - `data/` – `remote/TodoApi` (OkHttp, kotlinx.serialization; the contract is `../doc/api/openapi.yaml`),
-  `SessionStore` (DataStore: server address, session token, per-file view switches, collapsed workspaces) and `TokenCipher` (the token is
+  `SessionStore` (DataStore: server address, session token, per-file view switches, collapsed workspaces, the last open file) and `TokenCipher` (the token is
   encrypted with an AES key of the Android Keystore).
 - `ui/` – `SessionViewModel` (server address → login → ready, account requests), `setup/` (connect, login, offline),
   `main/` (`TodoViewModel`, the drawer with the files, the text editor, the list view, the file dialogs, and the

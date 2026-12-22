@@ -13,6 +13,9 @@ data class AuthStatus(
 )
 
 @Serializable
+data class ServerVersion(val version: String)
+
+@Serializable
 data class User(val id: String, val email: String, val displayName: String, val role: String)
 
 @Serializable
@@ -32,7 +35,7 @@ data class Workspace(
     val canEdit get() = role == ROLE_OWNER || role == ROLE_EDITOR
 
     /** How the workspace is called in the UI. */
-    val label get() = if (personal) "Personal" else name
+    val label get() = if (personal) "Personal workspace" else name
 
     companion object {
         const val ROLE_OWNER = "owner"

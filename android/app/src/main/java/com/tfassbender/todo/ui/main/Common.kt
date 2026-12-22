@@ -1,6 +1,7 @@
 package com.tfassbender.todo.ui.main
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -15,10 +16,12 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -99,6 +102,17 @@ fun RolePicker(role: String, onSelect: (String) -> Unit, enabled: Boolean = true
             }
         }
     }
+}
+
+/** A secondary action on a page, over the full width. [danger]: deletes something. */
+@Composable
+fun PageButton(label: String, onClick: () -> Unit, enabled: Boolean = true, danger: Boolean = false) {
+    val color = if (danger) AppColors.error else AppColors.accent
+    OutlinedButton(
+        onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth(),
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = color),
+        border = BorderStroke(1.dp, if (enabled) color else AppColors.border),
+    ) { Text(label) }
 }
 
 fun plural(count: Int, word: String) = "$count $word${if (count == 1) "" else "s"}"

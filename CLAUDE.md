@@ -121,13 +121,17 @@ Five plain scripts sharing globals, loaded in order and with no module system:
   and auto-saves on change through a 300 ms debounce.
 - `file_handling.js` — state (`workspaces`, `filesByWorkspace`, `currentFile` with
   `workspaceId` + `filename`, `showHidden`), `loadWorkspaces()`, the sidebar (one
-  group per shared workspace below the personal files, "Show hidden" mode with
+  group per shared workspace below the personal files, "Edit visibility" mode with
   checkboxes), select, save, drag-and-drop within a group (SortableJS), viewer mode
-  (`applyEditPermission()`: read-only editor + banner).
-- `file_actions.js` — file menu (⋮ / right click: rename, copy, move, share, hide,
+  (`applyEditPermission()`: read-only editor + banner), the header above the editor
+  (`renderFileHeader()`, `showSaveStatus()`). Change `hasUnsavedChanges` only through
+  `setUnsavedChanges()`, so the save status stays correct. The last open file is kept per
+  user in `sessionStorage` / `localStorage` and opened again at startup.
+- `file_actions.js` — workspace menu (new file, show/hide all, edit) and file menu (⋮ / right click: rename, copy, move, share, hide,
   delete), the rename/copy/move/share dialog, new-workspace and workspace dialogs.
 - `functions.js` — other modals (new file, error, conflict, settings, account),
-  sidebar collapse, toolbar buttons.
+  sidebar collapse, toolbar buttons. Ask with `showConfirmModal()`, never with the
+  browser's `confirm()` / `alert()`.
 - `search.js` — client-side search over the visible files of all workspaces.
 
 At startup `file_handling.js` asks `/auth/status`; in mode `users` without a session
@@ -135,7 +139,7 @@ it redirects to `login.html`, otherwise it shows the account section in the sett
 modal (`showAccount()` in `functions.js`) and loads the files.
 
 Auth pages (mode `users`): `login.html`, `register.html`, `verify.html` and
-`reset-password.html` share `auth.css` and `auth.js` (the page is chosen by
+`reset-password.html` share `theme.css`, `auth.css` and `auth.js` (the page is chosen by
 `<body data-page>`). The mails link to `verify.html?token=` and
 `reset-password.html?token=`.
 
@@ -162,8 +166,11 @@ class per type, and example lines with their expected type. `TodoFileAnalyzer` (
 | `> ` | result / answer |
 | anything else | open todo |
 
-Styling for these lives in `editor_highlighting.css`; everything else is in
-`styles.css`.
+Styling: `theme.css` holds the colors (CSS variables, the same as `AppColors` in the
+Android app), buttons (`.primary`, `.danger`, `.ghost`) and fields, and is shared by all
+pages. On top of it, `editor_highlighting.css` has the CodeMirror theme `todo` and the line
+types, `styles.css` the rest of the editor page and `auth.css` the account pages. Use the
+variables instead of new color values.
 
 ## Conventions
 
@@ -198,7 +205,7 @@ Styling for these lives in `editor_highlighting.css`; everything else is in
   `TodoService.transferTodoFile()` goes through a temporary name.
 - Mobile layout: below 768 px (`@media (max-width: 768px)` in `styles.css` and
   `editor_highlighting.css`) the sidebar becomes an overlay drawer opened via the
-  collapse/expand buttons. `@media (hover: none)` keeps the file menu button
+  collapse/expand buttons; it closes after choosing a file or tapping beside it. `@media (hover: none)` keeps the file menu button
   visible on touch screens. The prefix-toggle toolbar is on by default for touch
   devices (`showTouchButtons` in `localStorage`).
 - Expired session: `parseJsonResponse()` calls `handleUnauthorized()` on 401. Without

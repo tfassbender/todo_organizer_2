@@ -59,6 +59,12 @@ document.addEventListener("DOMContentLoaded", () => {
   // Sidebar collapse/expand buttons
   document.getElementById("collapse-sidebar-button")?.addEventListener("click", collapseSidebar);
   document.getElementById("expand-sidebar-button")?.addEventListener("click", expandSidebar);
+  document.getElementById("sidebar-backdrop").addEventListener("click", collapseSidebar);
+
+  document.getElementById("file-header-menu").addEventListener("click", event => {
+    event.stopPropagation();
+    if (currentFile) openFileMenu(currentFile.workspaceId, currentFile.filename, event.currentTarget);
+  });
 
   // Save settings
   document.getElementById("save-settings-btn")?.addEventListener("click", () => {
@@ -86,6 +92,9 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("toggle-important-btn").addEventListener("click", () => {
      toggleLinePrefix(window.cm, "! ");
   });
+  document.getElementById("toggle-result-btn").addEventListener("click", () => {
+     toggleLinePrefix(window.cm, "> ");
+  });
   document.getElementById("toggle-headline-btn").addEventListener("click", () => {
      toggleLinePrefix(window.cm, "# ");
   });
@@ -94,24 +103,21 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   // On small screens the sidebar overlays the editor, so it starts collapsed
-  if (window.matchMedia("(max-width: 768px)").matches) {
-    collapseSidebar();
-  }
+  closeMobileDrawer();
 });
 
-function showNewFileModal() {
-  // the workspace is preselected from the current file, if it can be edited
+// Without a workspace id the workspace of the current file is preselected, if it can be edited
+function showNewFileModal(workspaceId = currentFile?.workspaceId) {
   const editable = workspaces.filter(canEdit);
   const select = document.getElementById("new-file-workspace");
   select.innerHTML = "";
   editable.forEach(ws => {
     const option = document.createElement("option");
     option.value = ws.id;
-    option.textContent = ws.personal ? "Personal" : ws.name;
+    option.textContent = ws.personal ? "Personal workspace" : ws.name;
     select.appendChild(option);
   });
-  const current = currentFile && editable.find(ws => ws.id === currentFile.workspaceId);
-  if (current) select.value = current.id;
+  if (editable.some(ws => ws.id === workspaceId)) select.value = workspaceId;
   document.getElementById("new-file-workspace-row").classList.toggle("hidden", editable.length < 2);
 
   modalOverlay.classList.remove("hidden");
@@ -136,6 +142,40 @@ function createNewTodo(filename) {
 function showErrorModal(message) {
   errorModalMessage.textContent = message;
   errorModalOverlay.classList.remove("hidden");
+}
+
+// Asks before an action, on top of an open dialog. Resolves to true or false (Cancel, Escape).
+// With cancel: false it is just a message with one button.
+function showConfirmModal({ title, message, confirm, danger = false, cancel = true }) {
+  const overlay = document.getElementById("confirm-modal-overlay");
+  const okBtn = document.getElementById("confirm-modal-ok");
+  const cancelBtn = document.getElementById("confirm-modal-cancel");
+  document.getElementById("confirm-modal-title").textContent = title;
+  document.getElementById("confirm-modal-message").textContent = message;
+  okBtn.textContent = confirm;
+  okBtn.className = danger ? "danger" : "primary";
+  cancelBtn.classList.toggle("hidden", !cancel);
+  overlay.classList.remove("hidden");
+  // Enter must not delete anything by accident
+  (danger ? cancelBtn : okBtn).focus();
+
+  return new Promise(resolve => {
+    const finish = result => {
+      okBtn.onclick = cancelBtn.onclick = null;
+      document.removeEventListener("keydown", onKeyDown, true);
+      overlay.classList.add("hidden");
+      resolve(result);
+    };
+    // runs before the listener that closes all dialogs, so the dialog below stays open
+    const onKeyDown = event => {
+      if (event.key !== "Escape") return;
+      event.stopImmediatePropagation();
+      finish(false);
+    };
+    okBtn.onclick = () => finish(true);
+    cancelBtn.onclick = () => finish(false);
+    document.addEventListener("keydown", onKeyDown, true);
+  });
 }
 
 // Asks whether to overwrite a file that was changed elsewhere. Resolves to 'overwrite' or 'reload'.
@@ -212,8 +252,8 @@ function openSettingsModal() {
 
 function initAccountSection() {
   document.getElementById("logout-button").addEventListener("click", () => logout("/auth/logout"));
-  document.getElementById("logout-all-button").addEventListener("click", () => {
-    if (confirm("Log out on all devices, including this one?")) {
+  document.getElementById("logout-all-button").addEventListener("click", async () => {
+    if (await showConfirmModal({ title: "Log out everywhere?", message: "You are logged out on all devices, including this one.", confirm: "Log out" })) {
       logout("/auth/logout-all");
     }
   });
@@ -230,7 +270,7 @@ function initAccountSection() {
       newPassword: values.newPassword
     });
     if (res.ok) {
-      alert("Your password was changed. Please log in again.");
+      await showConfirmModal({ title: "Password changed", message: "Please log in again with your new password.", confirm: "OK", cancel: false });
       location.href = "/login.html";
     } else {
       showAccountStatus(await errorMessageOf(res), "error");
@@ -239,10 +279,13 @@ function initAccountSection() {
 
   document.getElementById("delete-account-form").addEventListener("submit", async event => {
     event.preventDefault();
-    if (!confirm("Really delete your account and all your todo files? This can't be undone.")) {
+    const values = Object.fromEntries(new FormData(event.target));
+    if (!await showConfirmModal({
+      title: "Delete account?", message: "Your account and all your todo files are deleted. This can't be undone.",
+      confirm: "Delete my account", danger: true
+    })) {
       return;
     }
-    const values = Object.fromEntries(new FormData(event.target));
     const res = await postAccountRequest("/auth/delete-account", { password: values.password });
     if (res.ok) {
       location.href = "/login.html";
@@ -314,6 +357,13 @@ function collapseSidebar() {
 
   sidebar.classList.add("collapsed");
   expandButton.classList.remove("hidden");
+}
+
+// On small screens the sidebar is a drawer over the editor, so it closes once a file was chosen
+function closeMobileDrawer() {
+  if (window.matchMedia("(max-width: 768px)").matches) {
+    collapseSidebar();
+  }
 }
 
 function expandSidebar() {

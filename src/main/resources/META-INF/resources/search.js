@@ -65,6 +65,7 @@ function searchTodos() {
 
     item.addEventListener('click', () => {
       selectFile(result.workspaceId, result.filename);
+      closeMobileDrawer();
     });
     resultContainer.appendChild(item);
   });

@@ -8,80 +8,83 @@
     <link rel="icon" type="image/png" href="icons/icon_todo_small.png"/>
 
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css"/>
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/dracula.min.css"/>
 
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"/>
 
+    <link rel="stylesheet" href="theme.css"/>
     <link rel="stylesheet" href="styles.css"/>
     <link rel="stylesheet" href="editor_highlighting.css"/>
 </head>
 <body>
 
 <div id="main-container">
-    <div id="file-list-wrapper">
-        <div class="list-title-with-settings">
-            <h1 class="list-title">TODOs</h1>
-            <button id="settings-button" class="icon-button" title="Settings">
+    <aside id="file-list-wrapper">
+        <div class="sidebar-header">
+            <h1>TODO</h1>
+            <button id="settings-button" class="ghost" title="Settings">
                 <i class="fas fa-cog"></i>
             </button>
-            <button id="collapse-sidebar-button" class="icon-button" title="Collapse Sidebar">
+            <button id="collapse-sidebar-button" class="ghost" title="Collapse sidebar">
                 <i class="fas fa-angles-left"></i>
-            </button>
-        </div>
-        <div id="file-list">
-            <!-- Populated via JS -->
-        </div>
-
-        <div class="buttons-wrapper">
-            <button id="new-file-button" class="icon-button">
-                <i class="fas fa-plus"></i> New File
-            </button>
-            <button id="show-hidden-button" class="icon-button" title="Show hidden files and workspaces, to show them again">
-                <i class="fas fa-eye"></i> Show hidden
-            </button>
-            <button id="new-workspace-button" class="icon-button users-only" title="A workspace to share files with others">
-                <i class="fas fa-users"></i> New Workspace
             </button>
         </div>
 
         <div class="search-wrapper">
             <div id="search-bar">
-                <label for="search-input"></label>
-                <input type="text" id="search-input" placeholder="Search in TODOs..."/>
-                <button id="search-button" class="icon-button" title="Search in TODOs">
-                    <i class="search-button-icon fas fa-search"></i>
+                <button id="search-button" class="ghost" title="Search in all files">
+                    <i class="fas fa-search"></i>
                 </button>
-                <button id="clear-button" class="icon-button" title="Clear Search">
-                    <i class="clear-search-button-icon fas fa-times"></i>
+                <input type="text" id="search-input" placeholder="Search in all files" aria-label="Search in all files"/>
+                <button id="clear-button" class="ghost" title="Clear search">
+                    <i class="fas fa-times"></i>
                 </button>
             </div>
             <div id="search-results"></div>
         </div>
-    </div>
 
-    <div class="content-right-wrapper">
+        <div id="file-list">
+            <!-- Populated via JS -->
+        </div>
+
+        <div class="sidebar-actions">
+            <button id="new-file-button" class="primary">
+                <i class="fas fa-plus"></i> New file
+            </button>
+            <div class="sidebar-actions-row">
+                <button id="new-workspace-button" class="users-only" title="A workspace to share files with others">
+                    <i class="fas fa-users"></i> New workspace
+                </button>
+                <button id="show-hidden-button" title="Choose which files and workspaces are shown here">
+                    <i class="fas fa-eye"></i> Edit visibility
+                </button>
+            </div>
+        </div>
+    </aside>
+    <div id="sidebar-backdrop"></div>
+
+    <main class="content-right-wrapper">
+        <header id="file-header">
+            <button id="expand-sidebar-button" class="ghost hidden" title="Show the files">
+                <i class="fas fa-bars"></i>
+            </button>
+            <div class="file-header-text">
+                <h2 id="file-header-name">No file open</h2>
+                <div id="file-header-workspace"></div>
+            </div>
+            <span id="save-status" role="status"></span>
+            <button id="file-header-menu" class="ghost hidden" title="File actions">
+                <i class="fas fa-ellipsis-vertical"></i>
+            </button>
+        </header>
+
         <div id="editor-toolbar" class="hidden">
-            <button id="expand-sidebar-button" class="icon-button hidden" title="Expand Sidebar">
-                <i class="fas fa-angles-right"></i>
-            </button>
-            <button id="toggle-done-btn" class="editor-toolbar-btn" title="Toggle done line">
-                <i class="fas fa-check"></i>
-            </button>
-            <button id="toggle-comment-btn" class="editor-toolbar-btn" title="Toggle comment line">
-                <i class="fas fa-comment"></i>
-            </button>
-            <button id="toggle-question-btn" class="editor-toolbar-btn" title="Toggle Question">
-                <i class="fas fa-question"></i>
-            </button>
-            <button id="toggle-important-btn" class="editor-toolbar-btn" title="Toggle Important">
-                <i class="fas fa-exclamation"></i>
-            </button>
-            <button id="toggle-headline-btn" class="editor-toolbar-btn" title="Toggle Headline">
-                <i class="fas fa-heading"></i>
-            </button>
-            <button id="toggle-dash-btn" class="editor-toolbar-btn" title="Toggle dash line">
-                <i class="fas fa-minus"></i>
-            </button>
+            <button id="toggle-done-btn" class="editor-toolbar-btn" title="Done">/</button>
+            <button id="toggle-important-btn" class="editor-toolbar-btn" title="Important">!</button>
+            <button id="toggle-question-btn" class="editor-toolbar-btn" title="Question">?</button>
+            <button id="toggle-comment-btn" class="editor-toolbar-btn" title="Comment">//</button>
+            <button id="toggle-result-btn" class="editor-toolbar-btn" title="Result / answer">&gt;</button>
+            <button id="toggle-dash-btn" class="editor-toolbar-btn" title="Struck">/-</button>
+            <button id="toggle-headline-btn" class="editor-toolbar-btn" title="Headline">#</button>
         </div>
 
         <div id="read-only-banner" class="hidden">
@@ -89,30 +92,30 @@
         </div>
 
         <div id="editor-wrapper">
-            <label for="editor"></label>
-            <textarea id="editor"></textarea>
+            <textarea id="editor" aria-label="Todo file"></textarea>
         </div>
-    </div>
+    </main>
 </div>
 
 <div id="modal-overlay" class="modal-overlay hidden">
     <div class="modal">
-        <h2>Create New TODO File</h2>
-        <label for="new-filename-input"></label>
-        <input type="text" id="new-filename-input" placeholder="Enter filename"/>
+        <h2>New file</h2>
+        <label class="modal-field">Name
+            <input type="text" id="new-filename-input"/>
+        </label>
         <label id="new-file-workspace-row" class="modal-field hidden">In workspace
             <select id="new-file-workspace"></select>
         </label>
         <div class="modal-buttons">
-            <button id="create-file-btn">Create</button>
             <button id="cancel-modal-btn">Cancel</button>
+            <button id="create-file-btn" class="primary">Create</button>
         </div>
     </div>
 </div>
 
 <div id="file-dialog-overlay" class="modal-overlay hidden">
     <div class="modal">
-        <h2 id="file-dialog-title">Rename File</h2>
+        <h2 id="file-dialog-title">Rename file</h2>
         <form id="file-dialog-form">
             <label class="modal-field">Name
                 <input type="text" id="file-dialog-name" required/>
@@ -137,8 +140,8 @@
             </div>
             <p id="file-dialog-error" class="modal-error"></p>
             <div class="modal-buttons">
-                <button type="submit" id="file-dialog-submit">Rename</button>
                 <button type="button" id="file-dialog-cancel">Cancel</button>
+                <button type="submit" id="file-dialog-submit" class="primary">Rename</button>
             </div>
         </form>
     </div>
@@ -146,14 +149,14 @@
 
 <div id="new-workspace-overlay" class="modal-overlay hidden">
     <div class="modal">
-        <h2>New Workspace</h2>
+        <h2>New workspace</h2>
         <form id="new-workspace-form">
             <input type="text" id="new-workspace-name" placeholder="Name, e.g. Household" maxlength="100" required/>
             <p class="modal-hint">Then add the people to share it with. Move files into it with "Move to…".</p>
             <p id="new-workspace-error" class="modal-error"></p>
             <div class="modal-buttons">
-                <button type="submit">Create</button>
                 <button type="button" id="new-workspace-cancel">Cancel</button>
+                <button type="submit" class="primary">Create</button>
             </div>
         </form>
     </div>
@@ -184,11 +187,11 @@
         <p class="modal-hint">Owners manage members, editors change files, viewers only read.</p>
         <p id="workspace-dialog-error" class="modal-error"></p>
 
-        <div class="modal-buttons workspace-dialog-buttons">
-            <button id="workspace-dialog-hide">Hide from sidebar</button>
-            <button id="workspace-dialog-leave">Leave</button>
+        <div class="modal-buttons">
             <button id="workspace-dialog-delete" class="danger">Delete</button>
-            <button id="workspace-dialog-close">Close</button>
+            <button id="workspace-dialog-leave">Leave</button>
+            <button id="workspace-dialog-hide">Hide from sidebar</button>
+            <button id="workspace-dialog-close" class="primary">Close</button>
         </div>
     </div>
 </div>
@@ -198,47 +201,48 @@
         <h2>Error</h2>
         <p id="error-modal-message"></p>
         <div class="modal-buttons">
-            <button id="error-modal-ok-btn">OK</button>
+            <button id="error-modal-ok-btn" class="primary">OK</button>
         </div>
     </div>
 </div>
 
 <div id="conflict-modal-overlay" class="modal-overlay hidden">
     <div class="modal">
-        <h2>Conflicting Change</h2>
+        <h2>Changed elsewhere</h2>
         <p id="conflict-modal-message"></p>
         <div class="modal-buttons">
-            <button id="conflict-overwrite-btn">Keep mine</button>
             <button id="conflict-reload-btn">Load theirs</button>
+            <button id="conflict-overwrite-btn">Keep mine</button>
         </div>
     </div>
 </div>
 
 <div id="session-expired-modal-overlay" class="modal-overlay hidden">
     <div class="modal">
-        <h2>Session Expired</h2>
+        <h2>Session expired</h2>
         <p>You were logged out, so your latest changes are not saved yet.</p>
         <p>Log in again in a new tab and keep this one open - your changes are saved with the next edit.</p>
         <div class="modal-buttons">
-            <button id="session-expired-login-btn">Log in (new tab)</button>
             <button id="session-expired-close-btn">Close</button>
+            <button id="session-expired-login-btn" class="primary">Log in (new tab)</button>
         </div>
     </div>
 </div>
 
 <div id="settings-modal-overlay" class="modal-overlay hidden">
     <div class="modal">
-        <div class="version-info">
-            <span>Version:</span> <span id="app-version">Loading...</span>
-            <a href="https://github.com/tfassbender/todo_organizer_2" target="_blank">GitHub</a>
+        <div class="modal-title-row">
+            <h2>Settings</h2>
+            <div class="version-info">
+                Version <span id="app-version">…</span>
+                <a href="https://github.com/tfassbender/todo_organizer_2" target="_blank">GitHub</a>
+            </div>
         </div>
-
-        <h2>Settings</h2>
 
         <div class="modal-setting">
             <label>
                 <input type="checkbox" id="touch-toolbar-toggle">
-                Show toggle buttons
+                Show the prefix buttons above the editor
             </label>
         </div>
 
@@ -281,8 +285,20 @@
         </div>
 
         <div class="modal-buttons">
-            <button id="save-settings-btn">Save</button>
             <button id="cancel-settings-btn">Cancel</button>
+            <button id="save-settings-btn" class="primary">Save</button>
+        </div>
+    </div>
+</div>
+
+<!-- after the other dialogs, because it opens on top of them -->
+<div id="confirm-modal-overlay" class="modal-overlay hidden">
+    <div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="confirm-modal-title" aria-describedby="confirm-modal-message">
+        <h2 id="confirm-modal-title"></h2>
+        <p id="confirm-modal-message"></p>
+        <div class="modal-buttons">
+            <button id="confirm-modal-cancel">Cancel</button>
+            <button id="confirm-modal-ok"></button>
         </div>
     </div>
 </div>

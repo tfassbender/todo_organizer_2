@@ -1,76 +1,100 @@
-.line-headline-1 {
-  font-size: 40px !important;
-  color: #e3e3e3 !important;
-  font-weight: bold;
+/* The editor: CodeMirror theme "todo" and the styles of the line types (classes from line-types.json) */
+
+.cm-s-todo.CodeMirror {
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 16px;
+  font-variant-ligatures: none; /* the prefixes must stay readable: ## // /- */
+  line-height: 1.5;
 }
 
-.line-headline-2 {
-  font-size: 30px !important;
-  color: #e3e3e3 !important;
-  font-weight: bold;
+.cm-s-todo .CodeMirror-gutters {
+  border: none;
+  background: var(--bg);
 }
 
-.line-headline-3 {
-  font-size: 24px !important;
-  color: #e3e3e3 !important;
-  font-weight: bold;
+.cm-s-todo .CodeMirror-linenumber {
+  padding: 0 12px 0 8px;
+  color: var(--line-number);
+  font-size: 12px;
+  font-style: normal;
+  font-weight: normal;
+  line-height: 24px;
 }
 
+.cm-s-todo .CodeMirror-cursor {
+  border-left: 2px solid var(--accent);
+}
+
+.cm-s-todo .CodeMirror-selected,
+.cm-s-todo.CodeMirror-focused .CodeMirror-selected {
+  background: var(--selection);
+}
+
+.cm-s-todo .CodeMirror-line::selection,
+.cm-s-todo .CodeMirror-line > span::selection,
+.cm-s-todo .CodeMirror-line > span > span::selection {
+  background: var(--selection);
+}
+
+/* scroll past the bottom line by 25% view height */
+.CodeMirror-sizer {
+  padding-bottom: 25vh !important;
+}
+
+.line-headline-1,
+.line-headline-2,
+.line-headline-3,
 .line-headline-4 {
-  font-size: 20px !important;
-  color: #e3e3e3 !important;
   font-weight: bold;
 }
+
+.line-headline-1 { font-size: 30px; }
+.line-headline-2 { font-size: 24px; }
+.line-headline-3 { font-size: 20px; }
+.line-headline-4 { font-size: 17px; }
 
 .line-important {
-  color: #ff0000 !important;
+  color: var(--important);
 }
 
 .line-question {
-  color: #0088ff !important;
+  color: var(--question);
   font-style: italic;
 }
 
 .line-done {
-  color: #335533 !important;
+  color: var(--done);
 }
 
 .line-comment {
-  color: #888888 !important;
+  color: var(--comment);
 }
 
 .line-result {
-  color: #8888cc !important;
+  color: var(--result);
 }
 
 .line-struck {
+  color: var(--comment);
   text-decoration: line-through;
-  color: #bbbbbb !important;
 }
 
 .line-struck-comment {
-  text-decoration: line-through;
-  color: #888888 !important;
+  color: var(--comment);
   font-style: italic;
+  text-decoration: line-through;
 }
 
-
-/* Headlines at desktop size leave only a handful of characters per line on a
-   phone, so scale them down there. */
 @media (max-width: 768px) {
-  .line-headline-1 {
-    font-size: 24px !important;
+  .cm-s-todo .CodeMirror-linenumber {
+    padding: 0 8px 0 2px;
   }
 
-  .line-headline-2 {
-    font-size: 20px !important;
-  }
-
-  .line-headline-3 {
-    font-size: 18px !important;
-  }
-
-  .line-headline-4 {
-    font-size: 16px !important;
-  }
+  .line-headline-1 { font-size: 23px; }
+  .line-headline-2 { font-size: 20px; }
+  .line-headline-3 { font-size: 18px; }
+  .line-headline-4 { font-size: 16px; }
 }

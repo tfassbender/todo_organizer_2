@@ -72,6 +72,7 @@ fun MainScreen(container: AppContainer, session: SessionState.Ready, account: Se
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var newFileDialog by remember { mutableStateOf(false) }
+    var newFileWorkspace by remember { mutableStateOf<Workspace?>(null) }
     var newWorkspaceDialog by remember { mutableStateOf(false) }
     var fileDialog by remember { mutableStateOf<FileDialogRequest?>(null) }
     var deleteRequest by remember { mutableStateOf<OpenFile?>(null) }
@@ -114,7 +115,10 @@ fun MainScreen(container: AppContainer, session: SessionState.Ready, account: Se
         override fun deleteFile(workspace: Workspace, filename: String) {
             deleteRequest = OpenFile(workspace, filename)
         }
-        override fun newFile() { newFileDialog = true }
+        override fun newFile(workspace: Workspace?) {
+            newFileWorkspace = workspace
+            newFileDialog = true
+        }
         override fun newWorkspace() { newWorkspaceDialog = true }
         override fun search() { page = PAGE_SEARCH }
         override fun workspace(workspace: Workspace) { page = PAGE_WORKSPACE + workspace.id }
@@ -180,7 +184,7 @@ fun MainScreen(container: AppContainer, session: SessionState.Ready, account: Se
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).safeDrawingPadding())
     }
 
-    if (newFileDialog) NewFileDialog(vm, onDismiss = { newFileDialog = false })
+    if (newFileDialog) NewFileDialog(vm, newFileWorkspace, onDismiss = { newFileDialog = false })
     if (newWorkspaceDialog) {
         NewWorkspaceDialog(vm, onCreated = { page = PAGE_WORKSPACE + it.id }, onDismiss = { newWorkspaceDialog = false })
     }

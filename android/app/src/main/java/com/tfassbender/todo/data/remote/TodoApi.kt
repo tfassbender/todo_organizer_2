@@ -55,6 +55,8 @@ class TodoApi(baseUrl: String, private val client: OkHttpClient, private val tok
 
     // --- info ---
 
+    suspend fun version(): ApiResult<ServerVersion> = get(url("api", "v1", "version")) { json.decodeFromString(it) }
+
     suspend fun lineTypes(): ApiResult<LineTypes> = get(url("api", "v1", "line-types")) { json.decodeFromString(it) }
 
     // --- workspaces and files ---

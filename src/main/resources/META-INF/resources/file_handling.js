@@ -7,7 +7,7 @@ let currentUser = null;
 let workspaces = [];          // [{id, name, personal, role, members, hidden}] - personal first
 let filesByWorkspace = {};    // workspace id -> [{filename, content, icon, version, hidden}] in the user's order
 let currentFile = null;       // {workspaceId, filename, content, version, icon}
-let showHidden = false;       // "Show hidden" mode: list everything, with a visibility checkbox each
+let showHidden = false;       // "Edit visibility" mode: list everything, with a visibility checkbox each
 
 // Saves run one after another, so each PUT carries the version returned by the previous one.
 // Loading a file also waits for it, so it never reads a state older than the last save.
@@ -47,6 +47,41 @@ function fileItemSelector(workspaceId, filename) {
   return `.file-item[data-workspace="${CSS.escape(workspaceId)}"][data-filename="${CSS.escape(filename)}"]`;
 }
 
+function setUnsavedChanges(unsaved) {
+  hasUnsavedChanges = unsaved;
+  showSaveStatus(unsaved ? 'saving' : 'saved');
+}
+
+// status: saving, saved or failed
+function showSaveStatus(status) {
+  const el = document.getElementById('save-status');
+  const visible = currentFile || status === 'failed';
+  el.textContent = visible ? { saving: 'Saving…', saved: 'Saved', failed: 'Not saved' }[status] : '';
+  el.className = status;
+}
+
+// The name and the workspace of the open file, above the editor
+function renderFileHeader() {
+  const workspace = currentFile && findWorkspace(currentFile.workspaceId);
+  document.getElementById('file-header-name').textContent = currentFile ? currentFile.filename : 'No file open';
+  document.getElementById('file-header-workspace').textContent = workspace ? (workspace.personal ? 'Personal workspace' : workspace.name) : '';
+  document.getElementById('file-header-menu').classList.toggle('hidden', !currentFile);
+  document.title = currentFile ? `${currentFile.filename} - TODO` : 'TODO';
+}
+
+// The state of a file, computed by the backend: important > question > todo > done
+const FILE_ICONS = {
+  'icon_important_small.png': 'fas fa-circle-exclamation important',
+  'icon_question_small.png': 'far fa-circle-question question',
+  'icon_todo_small.png': 'far fa-circle todo',
+  'icon_done_small.png': 'far fa-circle-check done'
+};
+
+// Hidden files come without an icon
+function setFileIcon(element, icon) {
+  element.className = `file-icon ${FILE_ICONS[icon] || 'far fa-circle unknown'}`;
+}
+
 // Files the user sees in the sidebar (not hidden, workspace not hidden) - the search works on these
 function visibleFiles() {
   const result = [];
@@ -79,14 +114,37 @@ async function loadWorkspaces(selectFirst = false) {
     }
 
     if (selectFirst && !currentFile) {
+      const last = lastFile();
       const first = visibleFiles()[0];
-      if (first) {
+      if (last && findCachedFile(last.workspaceId, last.filename)) {
+        selectFile(last.workspaceId, last.filename);
+      } else if (first) {
         selectFile(first.workspace.id, first.file.filename);
       }
     }
   } catch (err) {
     console.warn("Error loading the workspaces:", err);
     showErrorModal("Failed to load the file list: " + err.message);
+  }
+}
+
+// The file to open again after a reload or on the next visit, per user. The tab's own file comes first
+// (sessionStorage survives F5), so a reload doesn't switch to the file of another tab.
+function lastFileKey() {
+  return `lastFile:${currentUser ? currentUser.id : ''}`;
+}
+
+function rememberLastFile() {
+  const value = JSON.stringify({ workspaceId: currentFile.workspaceId, filename: currentFile.filename });
+  sessionStorage.setItem(lastFileKey(), value);
+  localStorage.setItem(lastFileKey(), value);
+}
+
+function lastFile() {
+  try {
+    return JSON.parse(sessionStorage.getItem(lastFileKey()) || localStorage.getItem(lastFileKey()));
+  } catch {
+    return null;
   }
 }
 
@@ -107,10 +165,11 @@ function renderSidebar() {
       group.appendChild(createWorkspaceHeader(ws, collapsed.includes(ws.id)));
     }
 
+    const isCollapsed = !ws.personal && collapsed.includes(ws.id);
     const list = document.createElement('div');
     list.className = 'workspace-files';
     list.dataset.workspace = ws.id;
-    if (!ws.personal && collapsed.includes(ws.id)) {
+    if (isCollapsed) {
       list.classList.add('hidden');
     }
 
@@ -160,16 +219,20 @@ function createWorkspaceHeader(ws, isCollapsed) {
     header.appendChild(viewer);
   }
 
-  const settings = document.createElement('button');
-  settings.className = 'workspace-settings-button';
-  settings.title = ws.role === 'owner' ? 'Workspace settings' : 'Workspace members';
-  settings.innerHTML = '<i class="fas fa-cog"></i>';
-  settings.addEventListener('click', event => {
+  const menuButton = document.createElement('button');
+  menuButton.className = 'ghost';
+  menuButton.title = `Menu of the workspace "${ws.name}"`;
+  menuButton.innerHTML = '<i class="fas fa-ellipsis-vertical"></i>';
+  menuButton.addEventListener('click', event => {
     event.stopPropagation();
-    showWorkspaceDialog(ws.id);
+    openWorkspaceMenu(ws.id, menuButton);
   });
-  header.appendChild(settings);
+  header.appendChild(menuButton);
 
+  header.addEventListener('contextmenu', event => {
+    event.preventDefault();
+    openWorkspaceMenu(ws.id, header, event.clientX, event.clientY);
+  });
   header.addEventListener('click', () => toggleWorkspaceCollapsed(ws.id));
   return header;
 }
@@ -182,15 +245,17 @@ function createFileItem(ws, file) {
   item.dataset.filename = file.filename;
 
   if (showHidden) {
-    item.appendChild(createVisibilityCheckbox(!file.hidden, `Show "${file.filename}"`,
-      checked => setFileHidden(ws.id, file.filename, !checked)));
+    const checkbox = createVisibilityCheckbox(!file.hidden, `Show "${file.filename}"`,
+      checked => setFileHidden(ws.id, file.filename, !checked));
+    if (ws.hidden) {
+      checkbox.disabled = true;
+      checkbox.title = 'The whole workspace is hidden';
+    }
+    item.appendChild(checkbox);
   }
 
-  const icon = document.createElement('img');
-  icon.src = `/icons/${file.icon || 'icon_todo_small.png'}`;
-  icon.alt = '';
-  icon.className = 'file-icon';
-  if (!file.icon) icon.classList.add('unknown');
+  const icon = document.createElement('i');
+  setFileIcon(icon, file.icon);
   item.appendChild(icon);
 
   const text = document.createElement('span');
@@ -199,7 +264,7 @@ function createFileItem(ws, file) {
   item.appendChild(text);
 
   const menuButton = document.createElement('button');
-  menuButton.className = 'file-menu-button';
+  menuButton.className = 'ghost file-menu-button';
   menuButton.title = 'File actions';
   menuButton.innerHTML = '<i class="fas fa-ellipsis-vertical"></i>';
   menuButton.addEventListener('click', event => {
@@ -208,7 +273,10 @@ function createFileItem(ws, file) {
   });
   item.appendChild(menuButton);
 
-  item.addEventListener('click', () => selectFile(ws.id, file.filename));
+  item.addEventListener('click', () => {
+    selectFile(ws.id, file.filename);
+    closeMobileDrawer();
+  });
   item.addEventListener('contextmenu', event => {
     event.preventDefault();
     openFileMenu(ws.id, file.filename, item, event.clientX, event.clientY);
@@ -228,6 +296,8 @@ function createVisibilityCheckbox(checked, title, onChange) {
 }
 
 function markSelectedFile() {
+  renderFileHeader();
+  if (currentFile) rememberLastFile();
   document.querySelectorAll('.file-item').forEach(el => el.classList.remove('selected'));
   if (currentFile) {
     document.querySelector(fileItemSelector(currentFile.workspaceId, currentFile.filename))?.classList.add('selected');
@@ -256,7 +326,7 @@ function toggleShowHidden() {
   button.classList.toggle('active', showHidden);
   button.innerHTML = showHidden
     ? '<i class="fas fa-eye-slash"></i> Done'
-    : '<i class="fas fa-eye"></i> Show hidden';
+    : '<i class="fas fa-eye"></i> Edit visibility';
   // hidden workspaces were loaded without content - load it now that they may become visible
   loadWorkspaces();
 }
@@ -304,6 +374,14 @@ function setFileHidden(workspaceId, filename, hidden) {
     .then(() => loadWorkspaces());
 }
 
+// Shows or hides every file of a workspace
+async function setAllFilesHidden(ws, hidden) {
+  for (const file of filesByWorkspace[ws.id].filter(f => f.hidden !== hidden)) {
+    await putHidden({ workspaceId: ws.id, filename: file.filename, hidden });
+  }
+  await loadWorkspaces();
+}
+
 function setWorkspaceHidden(ws, hidden) {
   return putHidden({ workspaceId: ws.id, filename: null, hidden })
     .then(() => loadWorkspaces());
@@ -339,7 +417,7 @@ function selectFile(workspaceId, filename) {
       markSelectedFile();
 
       editor.setValue(dto.content);
-      hasUnsavedChanges = false;
+      setUnsavedChanges(false);
       applyEditPermission();
       addHighlighting();
 
@@ -356,7 +434,7 @@ function selectFile(workspaceId, filename) {
 function clearEditor() {
   currentFile = null;
   editor.setValue("");
-  hasUnsavedChanges = false;
+  setUnsavedChanges(false);
   applyEditPermission();
   markSelectedFile();
 }
@@ -398,7 +476,7 @@ function saveFile(file, content, overwrite = false) {
     file.version = dto.version;
     updateCachedFile(file.workspaceId, { ...dto, content });
     if (currentFile === file && editor.getValue() === content) {
-      hasUnsavedChanges = false;
+      setUnsavedChanges(false);
     }
   })
   .catch(err => {
@@ -406,6 +484,7 @@ function saveFile(file, content, overwrite = false) {
     if (status === 409) {
       return resolveConflict(file, content);
     }
+    if (currentFile === file) showSaveStatus('failed');
     if (status === 401) {
       return; // handled in parseJsonResponse
     }
@@ -441,7 +520,7 @@ function resolveConflict(file, content) {
         if (currentFile === file) {
           debouncedSave.cancel();
           replaceEditorContentKeepingPosition(dto.content);
-          hasUnsavedChanges = false;
+          setUnsavedChanges(false);
         }
       })
       .catch(err => {
@@ -454,9 +533,7 @@ function resolveConflict(file, content) {
 function updateFileIcon(workspaceId, dto) {
   const fileItem = document.querySelector(fileItemSelector(workspaceId, dto.filename));
   if (fileItem && dto.icon) {
-    const icon = fileItem.querySelector('.file-icon');
-    icon.src = "/icons/" + dto.icon;
-    icon.classList.remove('unknown');
+    setFileIcon(fileItem.querySelector('.file-icon'), dto.icon);
   }
 }
 

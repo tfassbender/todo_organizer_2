@@ -11,7 +11,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -57,8 +56,8 @@ fun AccountPage(account: SessionViewModel, user: User, serverUrl: String, leavin
             Text(user.displayName, style = AppType.body)
             Text("${user.email}\n$serverUrl", style = AppType.small)
             Button(onClick = { leaving(account::logout) }, modifier = Modifier.fillMaxWidth()) { Text("Log out") }
-            TextButton(onClick = { confirmLogoutAll = true }) { Text("Log out on all devices") }
-            TextButton(onClick = { leaving(account::changeServer) }) { Text("Change server") }
+            PageButton("Log out on all devices", onClick = { confirmLogoutAll = true })
+            PageButton("Change server", onClick = { leaving(account::changeServer) })
 
             HorizontalDivider(color = AppColors.border)
             Text("Change password", style = AppType.section)
@@ -67,6 +66,7 @@ fun AccountPage(account: SessionViewModel, user: User, serverUrl: String, leavin
             PasswordField(newPassword, "New password") { newPassword = it }
             PasswordField(repeated, "Repeat the new password") { repeated = it }
             Button(
+                modifier = Modifier.fillMaxWidth(),
                 enabled = currentPassword.isNotEmpty() && newPassword.isNotEmpty() && repeated.isNotEmpty(),
                 onClick = {
                     if (newPassword != repeated) error = "The new passwords don't match."
@@ -78,7 +78,7 @@ fun AccountPage(account: SessionViewModel, user: User, serverUrl: String, leavin
             Text("Delete account", style = AppType.section.copy(color = AppColors.error))
             Text("Deletes your account, your files, and the shared workspaces you are the only owner of.", style = AppType.small)
             PasswordField(deletePassword, "Password") { deletePassword = it }
-            TextButton(enabled = deletePassword.isNotEmpty(), onClick = { confirmDelete = true }) { Text("Delete account", color = AppColors.error) }
+            PageButton("Delete my account", enabled = deletePassword.isNotEmpty(), danger = true, onClick = { confirmDelete = true })
         }
     }
 

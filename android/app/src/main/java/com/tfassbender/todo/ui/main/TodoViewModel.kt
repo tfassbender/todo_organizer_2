@@ -69,7 +69,11 @@ class TodoViewModel(
         private set
     var loading by mutableStateOf(true)
         private set
+    /** "Edit visibility" mode: the drawer lists everything, with checkboxes. */
     var showHidden by mutableStateOf(false)
+        private set
+
+    var serverVersion by mutableStateOf<String?>(null)
         private set
 
     /** Ids of the workspaces whose files are folded away. */
@@ -120,6 +124,7 @@ class TodoViewModel(
             switched = store.switchedFiles()
             collapsed = store.collapsedWorkspaces()
             refresh(openFirst = true)
+            serverVersion = (api.version() as? ApiResult.Success)?.value?.version
         }
     }
 
@@ -150,7 +155,10 @@ class TodoViewModel(
                 }
                 // load it before the loading state ends, otherwise the drawer opens for a moment
                 if (openFirst && open == null) {
-                    visibleFiles().firstOrNull()?.let { (ws, file) -> load(ws, file.filename) }
+                    val last = store.lastFile()
+                    val files = loaded.flatMap { ws -> ws.files.map { ws.workspace to it } }
+                    val file = files.firstOrNull { (ws, file) -> "${ws.id}/${file.filename}" == last } ?: visibleFiles().firstOrNull()
+                    file?.let { (ws, file) -> load(ws, file.filename) }
                 }
             }
         }
@@ -182,7 +190,7 @@ class TodoViewModel(
         when (val result = api.file(workspace.id, filename)) {
             is ApiResult.Failure -> handle(result.error)
             is ApiResult.Success -> {
-                open = OpenFile(workspace, filename)
+                open = OpenFile(workspace, filename).also { store.setLastFile(it.key) }
                 contentGeneration++
                 val content = result.value.content.orEmpty()
                 editor = TextFieldValue(content, TextRange(lineEnd(content, line ?: 0)))
@@ -214,6 +222,21 @@ class TodoViewModel(
                 is ApiResult.Failure -> handle(result.error)
                 is ApiResult.Success -> refresh()
             }
+        }
+    }
+
+    /** Hides or shows every file of a workspace. */
+    fun setAllHidden(workspace: Workspace, hidden: Boolean) {
+        val files = workspaces.firstOrNull { it.workspace.id == workspace.id }?.files.orEmpty().filter { it.hidden != hidden }
+        viewModelScope.launch {
+            for (file in files) {
+                val result = api.setHidden(workspace.id, file.filename, hidden)
+                if (result is ApiResult.Failure) {
+                    handle(result.error)
+                    break
+                }
+            }
+            refresh()
         }
     }
 
@@ -297,7 +320,7 @@ class TodoViewModel(
                 if (copy) api.copy(source.id, filename, workspace.id, targetFilename.trim())
                 else api.move(source.id, filename, workspace.id, targetFilename.trim()).also {
                     if (it is ApiResult.Success && isOpen(source, filename)) {
-                        open = OpenFile(workspace, it.value.filename)
+                        open = OpenFile(workspace, it.value.filename).also { file -> store.setLastFile(file.key) }
                         version = it.value.version ?: version
                     }
                 }

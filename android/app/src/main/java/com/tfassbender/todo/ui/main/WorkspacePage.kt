@@ -115,19 +115,19 @@ fun WorkspacePage(vm: TodoViewModel, user: User, workspaceId: String, onBack: ()
                     onCheckedChange = { shown -> run { done -> vm.setWorkspaceHidden(workspace, !shown, done) } },
                 )
             }
-            TextButton(enabled = !busy, onClick = {
+            PageButton("Leave workspace", enabled = !busy, onClick = {
                 confirm = Confirmation("Leave workspace?", "You lose access to the files of \"${workspace.name}\".", "Leave") {
                     run { done -> vm.leaveWorkspace(workspace, user.id, done) }
                 }
-            }) { Text("Leave workspace") }
+            })
             if (workspace.isOwner) {
-                TextButton(enabled = !busy, onClick = {
+                PageButton("Delete workspace", enabled = !busy, danger = true, onClick = {
                     confirm = Confirmation(
                         "Delete workspace?",
                         "\"${workspace.name}\" is deleted with its ${plural(current.files.size, "file")}. All members lose access. This can't be undone.",
                         "Delete",
                     ) { run { done -> vm.deleteWorkspace(workspace, done) } }
-                }) { Text("Delete workspace", color = AppColors.error) }
+                })
             }
         }
     }
