@@ -457,6 +457,13 @@ class WorkspaceTodoResourceTest {
   }
 
   @Test
+  void staticFilesAreNeverServedFromACache() {
+    for (String path : List.of("/", "/index.html", "/login.html", "/theme.css", "/file_handling.js")) {
+      given().get(path).then().statusCode(200).header("Cache-Control", is("no-cache"));
+    }
+  }
+
+  @Test
   void thePersonalWorkspaceCantBeHidden() {
     given().contentType(ContentType.JSON).body(Map.of("workspaceId", "default", "hidden", true)) //
             .put("/api/v1/settings/hidden").then().statusCode(400);

@@ -58,6 +58,10 @@ Notes:
   someone could bypass the tunnel and send fake `X-Forwarded-For` headers. If
   `cloudflared` runs on another machine or in a container, bind to that network
   instead and put its address into `trusted-proxies`.
+- **Caching:** the static files are sent with `Cache-Control: no-cache`, so Cloudflare doesn't
+  store them. Version 2 allowed it: after updating from it, purge the
+  cache once (Cloudflare dashboard: Caching > Configuration > Purge Everything), otherwise
+  old and new files are mixed and the page looks broken.
 - **Mail:** without working SMTP nobody can confirm their email address and log
   in. To test the setup, `quarkus.mailer.mock=true` logs the mails (including the
   links) instead of sending them.

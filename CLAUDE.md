@@ -228,8 +228,9 @@ variables instead of new color values.
   (`login.html?then=close`), so the edits stay in the editor and are saved with
   the next change. `reloadCurrentFile()` retries the save instead of reloading
   while `hasUnsavedChanges` is set.
-- Static files are served with `max-age=0` (revalidated on every load), because
-  the frontend has no versioned file names - keep it that way.
+- Static files are served with `Cache-Control: no-cache` (revalidated on every load), because
+  the frontend has no versioned file names - keep it that way. `max-age=0` isn't enough:
+  Cloudflare stores such files and delivers old ones after an update.
 - Leaving the tab flushes the pending save; returning reloads the current file
   (`visibilitychange` / `pageshow` in `file_handling.js`), because the file may
   have been edited on another device.
