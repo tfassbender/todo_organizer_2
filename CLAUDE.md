@@ -238,8 +238,9 @@ variables instead of new color values.
 
 - `doc/deployment.md` — production config for mode `users` behind cloudflared
   (bind to 127.0.0.1, trusted proxy headers, SMTP), first start, data layout.
-- `doc/bugs-and-enhancements.md` — known bugs, risks and enhancement ideas
-  from the code analysis. Check items off or remove them when fixed.
+- `doc/bugs.md` — known bugs and risks from the code analysis. Check items off or
+  remove them when fixed.
+- `doc/enhancements.md` — ideas for the future, not planned as next steps.
 - `doc/user-management-and-android-plan.md` — the agreed concept for auth modes,
   sessions, workspaces/sharing and the Android app, with implementation phases.
 - `doc/mockups/` — Android UI mockup screenshots: `android-b-text-editor.png`

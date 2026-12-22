@@ -1,7 +1,8 @@
-# Bugs and Enhancements
+# Bugs
 
 Findings from the code analysis of version 2.1.1 (2026-12-21). Check an item off
 when it is done.
+Ideas for new features are in [enhancements.md](enhancements.md).
 
 ## Bugs
 
@@ -33,10 +34,12 @@ when it is done.
   Fix: resolve the path, `normalize()` it, and reject it unless it
   `startsWith(todosDir)`. Also reject `/`, `\` and control characters in filenames.
   (`TodoService`)
-- [ ] **Weak auth cookie.** The cookie holds the plaintext password and lasts
+- [x] **Weak auth cookie.** The cookie holds the plaintext password and lasts
   100 years. It has no `SameSite` or `Secure` flag. The password comparison is
   not constant-time, and login attempts are not rate-limited.
-  Superseded by the token-based auth in [user-management-and-android-plan.md](user-management-and-android-plan.md).
+  Done: replaced by the accounts of mode `users` (random session token in an `HttpOnly`,
+  `SameSite=Strict` cookie, `Secure` configurable, bcrypt, rate limits), see
+  [user-management-and-android-plan.md](user-management-and-android-plan.md).
 
 ## Robustness
 
@@ -74,39 +77,3 @@ when it is done.
 
 - [x] Add RestAssured and `quarkus-junit5`, then write API tests for `TodoResource`
   (CRUD, open/close, order, error responses, path traversal rejection).
-
-## Enhancement ideas
-
-### Data safety
-- Atomic writes, a backup per save or per day, git-backed history
-- Conflict detection with ETags (see Robustness)
-
-### File management
-- Rename and delete files
-- Subfolders or tags
-- ~~Archive or trash instead of hard delete~~ done
-
-### Todo semantics
-- Due dates (e.g. `@2026-12-24`) with an "overdue" view
-- Progress per file (e.g. "3/10 done") in the sidebar
-- Cross-file view of all `!` (important) and `?` (question) lines
-
-### Editor
-- Folding by headline
-- Outline / jump-to-headline panel
-- Click to toggle a line as done
-- Keyboard shortcut cheat sheet
-
-### Search
-- Search all files (backend endpoint), not only opened ones
-- Regex search
-- Clicking a result jumps to the matching line (today it only opens the file)
-
-### Sync / multi-device
-- Push changes over SSE or WebSocket instead of reloading on tab visibility
-- Offline support (PWA)
-
-### Self-hosting
-- Bundle CodeMirror, Font Awesome and SortableJS locally so the app works
-  without internet access
-- Docker image

@@ -1,7 +1,7 @@
 # Plan: User Management, Sharing and Android App
 
-Status: phases 1 to 7 and 9 implemented (2026-12-22); phase 8 collects later ideas.
-Related: [bugs-and-enhancements.md](bugs-and-enhancements.md), mockups in [mockups/](mockups/).
+Status: all phases implemented (2026-12-22). Ideas for the future are in
+[enhancements.md](enhancements.md). Related: mockups in [mockups/](mockups/).
 
 ## Goals
 
@@ -98,7 +98,7 @@ the design is simpler, and a single server gains nothing from statelessness.
 - API paths: `/api/v1/workspaces/{ws}/todos/{filename}`.
 - **Concurrent edits:** GET returns an ETag and PUT sends `If-Match`, so a stale
   save gets `409 Conflict`. A line-based 3-way merge for non-overlapping edits is
-  an optional later improvement. Real-time co-editing is out of scope.
+  an idea for the future. Real-time co-editing is out of scope.
 
 ## 6. Visibility (replaces open/close)
 
@@ -145,7 +145,7 @@ the design is simpler, and a single server gains nothing from statelessness.
 
 ## 9. API preparation for Android
 
-- Fix path traversal, atomic writes and ETags first (see bugs-and-enhancements.md).
+- Fix path traversal, atomic writes and ETags first (see [bugs.md](bugs.md)).
 - Versioned API under `/api/v1`, with OpenAPI (`quarkus-smallrye-openapi`) as the
   contract for the app.
 - RestAssured tests for the auth, workspace and todo endpoints.
@@ -169,7 +169,7 @@ the design is simpler, and a single server gains nothing from statelessness.
   top bar switches.
 - [Mockup A](mockups/android-a-list.png) (a pure list with swipe actions) was
   rejected and is kept for reference.
-- Online only for the MVP. Offline editing and sync come later.
+- Online only for the MVP. Offline editing and sync are an idea for the future.
 
 ## Phases
 
@@ -198,9 +198,10 @@ the design is simpler, and a single server gains nothing from statelessness.
    the visible files. Account: change password, log out on all devices, delete
    account. Small things: collapsible workspace groups, changing the server while
    logged in. *(done; only registration and password reset still open the web pages)*
-8. **Later:** offline mode, 3-way merge, Android widgets.
-   - Trash and history: done, in the server and both apps (see `HistoryStore` and
-     `TrashStore` in CLAUDE.md).
+8. **Trash and history:** in the server and both apps. *(done: see `HistoryStore` and
+   `TrashStore` in CLAUDE.md)* The other ideas of this phase (offline mode, 3-way
+   merge, Android widgets) are no longer planned and moved to
+   [enhancements.md](enhancements.md).
 9. **Web design rework:** a new styling for the whole web app (sidebar, editor
    chrome, dialogs, login pages, mobile layout). *(done: the look of the
    Android app, shared colors in `theme.css`; file name and save status above the editor,
